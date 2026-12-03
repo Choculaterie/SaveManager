@@ -32,6 +32,12 @@ loom {
 		}
 	}
 
+	runs {
+		configureEach {
+			runDir = "run/1.21.1"
+		}
+	}
+
 }
 
 dependencies {
