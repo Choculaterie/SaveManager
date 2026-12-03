@@ -15,6 +15,6 @@ public interface SelectWorldScreenAccessor {
     @Accessor("lastScreen")
     Screen getParentScreen();
 
-    @Accessor("playWorldButton")
+    @Accessor("selectButton")
     Button getPlayWorldButton();
 }

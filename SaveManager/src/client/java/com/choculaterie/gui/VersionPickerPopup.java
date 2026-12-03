@@ -4,7 +4,7 @@ import com.choculaterie.vanilib.gui.theme.UIDraw;
 import com.choculaterie.vanilib.gui.theme.UITheme;
 import com.choculaterie.vanilib.gui.widget.CustomButton;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.network.chat.Component;
 
@@ -66,14 +66,14 @@ public class VersionPickerPopup<T> implements Renderable {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         UIDraw.overlay(context);
         UIDraw.modalFrame(context, x, y, POPUP_WIDTH, popupHeight);
         UIDraw.modalTitle(context, title, x, y + UITheme.Dimensions.PADDING, POPUP_WIDTH);
 
         for (CustomButton b : buttons)
-            b.extractRenderState(context, mouseX, mouseY, delta);
-        cancelButton.extractRenderState(context, mouseX, mouseY, delta);
+            b.render(context, mouseX, mouseY, delta);
+        cancelButton.render(context, mouseX, mouseY, delta);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(WorldOpenFlows.class)
 public class WorldOpenFlowsMixin {
 
-    @Inject(method = "openWorld(Ljava/lang/String;Ljava/lang/Runnable;)V", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "openWorld(Ljava/lang/String;Ljava/lang/Runnable;)V", at = @At("HEAD"), cancellable = true)
     private void savemanager$checkCloudFirst(String levelId, Runnable onCancel, CallbackInfo ci) {
         if (!CloudPull.shouldCheck(levelId))
             return;
         ci.cancel();
-        Minecraft.getInstance().gui.setScreen(new CloudUpdateScreen(levelId, onCancel));
+        Minecraft.getInstance().setScreen(new CloudUpdateScreen(levelId, onCancel));
     }
 }

@@ -15,14 +15,13 @@ import com.choculaterie.vanilib.gui.widget.ConfirmPopup;
 import com.choculaterie.vanilib.gui.widget.CustomButton;
 import com.choculaterie.vanilib.gui.widget.CustomTextField;
 import com.choculaterie.vanilib.gui.widget.ToastManager;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 
-import net.minecraft.client.input.MouseButtonEvent;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -196,7 +195,7 @@ public class AccountLinkingScreen extends Screen {
         return Math.max(1, wrap(text).size());
     }
 
-    private int wrappedText(GuiGraphicsExtractor context, String text, int cx, int y, int color) {
+    private int wrappedText(GuiGraphics context, String text, int cx, int y, int color) {
         List<FormattedCharSequence> lines = wrap(text);
         for (FormattedCharSequence line : lines) {
             UIDraw.text(context, line, cx - font.width(line) / 2, y, color);
@@ -205,7 +204,7 @@ public class AccountLinkingScreen extends Screen {
         return lines.size() * LINE_H;
     }
 
-    private void drawDivider(GuiGraphicsExtractor context, int cx, int y) {
+    private void drawDivider(GuiGraphics context, int cx, int y) {
         int half = Math.min(150, contentW / 2);
         UIDraw.hDivider(context, cx - half, cx + half, y, UITheme.Colors.DIVIDER_LIGHT);
     }
@@ -242,16 +241,16 @@ public class AccountLinkingScreen extends Screen {
         return x >= avatarX() && x < avatarX() + avatarSize && y >= avatarY() && y < avatarY() + avatarSize;
     }
 
-    private void drawAvatar(GuiGraphicsExtractor context, String who, int mouseX, int mouseY) {
+    private void drawAvatar(GuiGraphics context, String who, int mouseX, int mouseY) {
         int x = avatarX(), y = avatarY();
         int pixelSize = (int) Math.round(avatarSize * this.minecraft.getWindow().getGuiScale());
-        Identifier picture = ProfilePicture.get(AccountState.profilePictureUrl(), pixelSize);
+        ResourceLocation picture = ProfilePicture.get(AccountState.profilePictureUrl(), pixelSize);
         if (picture != null) {
-            context.blit(picture, x, y, x + avatarSize, y + avatarSize, 0.0f, 1.0f, 0.0f, 1.0f);
+            context.blit(picture, x, y, avatarSize, avatarSize, 0.0f, 0.0f, 1, 1, 1, 1);
         } else if (!AccountState.isKnown() || ProfilePicture.isLoading(AccountState.profilePictureUrl())) {
             context.fill(x, y, x + avatarSize, y + avatarSize, UITheme.Colors.SURFACE);
             avatarSpinner.setPosition(x + avatarSize / 2 - avatarSpinner.getWidth() / 2, y + avatarSize / 2 - avatarSpinner.getHeight() / 2);
-            avatarSpinner.extractRenderState(context, mouseX, mouseY, 0);
+            avatarSpinner.render(context, mouseX, mouseY, 0);
         } else {
             context.fill(x, y, x + avatarSize, y + avatarSize, UITheme.Colors.SURFACE);
             String initial = who.isBlank() ? "?" : who.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
@@ -270,7 +269,7 @@ public class AccountLinkingScreen extends Screen {
             String url = "https://choculaterie.com/users/"
                     + java.net.URLEncoder.encode(user, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
                     + "?section=avatar";
-            com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI(url));
+            net.minecraft.Util.getPlatform().openUri(new java.net.URI(url));
         } catch (Exception e) {
             SaveManagerMod.LOGGER.warn("[SM] profile picture link: failed to open - {}", e.toString());
         }
@@ -285,7 +284,7 @@ public class AccountLinkingScreen extends Screen {
                             + java.net.URLEncoder.encode(user, java.nio.charset.StandardCharsets.UTF_8)
                                     .replace("+", "%20")
                             + "?tab=5&section=premium";
-            com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI(url));
+            net.minecraft.Util.getPlatform().openUri(new java.net.URI(url));
         } catch (Exception e) {
             SaveManagerMod.LOGGER.warn("[SM] premium link: failed to open - {}", e.toString());
         }
@@ -307,7 +306,7 @@ public class AccountLinkingScreen extends Screen {
                         networkManager.setApiKey(null);
                         ConfigManager.clearApiKey();
                         SaveManagerScreen.resetAccountCaches();
-                        minecraft.gui.setScreen(new AccountLinkingScreen(parent));
+                        minecraft.setScreen(new AccountLinkingScreen(parent));
                     }, () -> confirmPopup = null, "Unlink").setConfirmStyle(ButtonStyle.DANGER);
         } else {
             startOAuthFlow();
@@ -321,7 +320,7 @@ public class AccountLinkingScreen extends Screen {
         String apiKey = ConfigManager.loadApiKey();
         if (parent instanceof SaveManagerScreen sms) {
             if (apiKey != null && !apiKey.isBlank()) {
-                minecraft.gui.setScreen(parent);
+                minecraft.setScreen(parent);
             } else {
                 navigateToWorldSelect(sms.getParent());
             }
@@ -333,9 +332,9 @@ public class AccountLinkingScreen extends Screen {
     private void navigateToWorldSelect(Screen target) {
         if (target instanceof SelectWorldScreen) {
             Screen grandParent = ((com.choculaterie.mixin.SelectWorldScreenAccessor) target).getParentScreen();
-            minecraft.gui.setScreen(new SelectWorldScreen(java.util.Objects.requireNonNull(grandParent)));
+            minecraft.setScreen(new SelectWorldScreen(java.util.Objects.requireNonNull(grandParent)));
         } else {
-            minecraft.gui.setScreen(new SelectWorldScreen(ScreenUtils.resolveRootParent(target)));
+            minecraft.setScreen(new SelectWorldScreen(ScreenUtils.resolveRootParent(target)));
         }
     }
 
@@ -411,7 +410,7 @@ public class AccountLinkingScreen extends Screen {
                         applyKeyBtn.visible = true;
                     linkingStatus = "Waiting for approval...";
                     try {
-                        com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI(authUrl));
+                        net.minecraft.Util.getPlatform().openUri(new java.net.URI(authUrl));
                     } catch (Exception ignored) {
                     }
                 });
@@ -579,7 +578,7 @@ public class AccountLinkingScreen extends Screen {
             } else {
                 screen = new SaveManagerScreen(parent instanceof SelectWorldScreen ? parent : parent);
             }
-            mc.gui.setScreen(screen);
+            mc.setScreen(screen);
             screen.refresh();
         });
     }
@@ -590,17 +589,17 @@ public class AccountLinkingScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (ConfigManager.isSolidBackground()) {
             context.fill(0, 0, this.width, this.height, UITheme.Colors.BACKGROUND);
         } else {
-            super.extractBackground(context, mouseX, mouseY, delta);
+            super.renderBackground(context, mouseX, mouseY, delta);
         }
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, confirmPopup != null ? -1 : mouseX, confirmPopup != null ? -1 : mouseY, delta);
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        super.render(context, confirmPopup != null ? -1 : mouseX, confirmPopup != null ? -1 : mouseY, delta);
         int cx = this.width / 2;
 
         UIDraw.centeredText(context, title, cx, UIDraw.flatContentY(UITheme.Dimensions.PADDING_SMALL + 1, UITheme.Dimensions.BUTTON_HEIGHT), UITheme.Colors.TEXT_HIGHLIGHT);
@@ -666,28 +665,28 @@ public class AccountLinkingScreen extends Screen {
         }
 
         if (confirmPopup != null)
-            confirmPopup.extractRenderState(context, mouseX, mouseY, delta);
+            confirmPopup.render(context, mouseX, mouseY, delta);
         toastManager.render(context, delta, mouseX, mouseY);
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-        if (toastManager.mouseClicked(click.x(), click.y())) return true;
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (toastManager.mouseClicked(mouseX, mouseY)) return true;
         if (confirmPopup != null)
-            return confirmPopup.mouseClicked(click.x(), click.y(), click.button());
-        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && isOverAvatar(click.x(), click.y())) {
+            return confirmPopup.mouseClicked(mouseX, mouseY, button);
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && isOverAvatar(mouseX, mouseY)) {
             UIDraw.playClick();
             openProfilePicturePage();
             return true;
         }
         if (premiumLinkX >= 0
-                && click.x() >= premiumLinkX && click.x() <= premiumLinkX + premiumLinkW
-                && click.y() >= premiumLinkY - 2 && click.y() <= premiumLinkY + 11) {
+                && mouseX >= premiumLinkX && mouseX <= premiumLinkX + premiumLinkW
+                && mouseY >= premiumLinkY - 2 && mouseY <= premiumLinkY + 11) {
             UIDraw.playClick();
             openPremiumPage();
             return true;
         }
-        return super.mouseClicked(click, doubled);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override

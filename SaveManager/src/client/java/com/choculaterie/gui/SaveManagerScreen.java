@@ -1,5 +1,6 @@
 package com.choculaterie.gui;
 
+import net.minecraft.client.Minecraft;
 import com.choculaterie.SaveManagerMod;
 import com.choculaterie.mixin.SelectWorldScreenAccessor;
 import com.choculaterie.network.ApiException;
@@ -22,7 +23,7 @@ import com.choculaterie.vanilib.gui.widget.ScrollBar;
 import com.choculaterie.vanilib.gui.widget.ToastManager;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
@@ -156,7 +157,7 @@ public class SaveManagerScreen extends Screen {
         refreshBtn.setIcon(UIIcon.REFRESH);
         addBtn(this.width - margin - btnSize * 2 - HEADER_BUTTON_GAP, margin, btnSize, btnSize, "", b -> openSavesFolder()).setIcon(UIIcon.FOLDER);
         addBtn(this.width - margin - btnSize, margin, btnSize, btnSize, "",
-                b -> minecraft.gui.setScreen(new AccountLinkingScreen(this))).setIcon(UIIcon.SLIDERS);
+                b -> minecraft.setScreen(new AccountLinkingScreen(this))).setIcon(UIIcon.SLIDERS);
 
         int totalW = this.width - 60;
         int panelW = (totalW - PANEL_GAP) / 2;
@@ -185,7 +186,7 @@ public class SaveManagerScreen extends Screen {
 
         String apiKey = ConfigManager.loadApiKey();
         if (apiKey == null || apiKey.isBlank()) {
-            minecraft.gui.setScreen(new AccountLinkingScreen(this));
+            minecraft.setScreen(new AccountLinkingScreen(this));
             return;
         }
         networkManager.setApiKey(apiKey);
@@ -380,7 +381,7 @@ public class SaveManagerScreen extends Screen {
         if (localSelectedIndex < 0 || localSelectedIndex >= localSaves.size())
             return;
         if (networkManager.getApiKey() == null || networkManager.getApiKey().isBlank()) {
-            minecraft.gui.setScreen(new AccountLinkingScreen(this));
+            minecraft.setScreen(new AccountLinkingScreen(this));
             return;
         }
         LocalSave s = localSaves.get(localSelectedIndex);
@@ -388,7 +389,7 @@ public class SaveManagerScreen extends Screen {
         networkManager.listWorldSaveNames().whenComplete((names, err) -> runOnClient(() -> {
             if (err != null) {
                 localLoading = false;
-                minecraft.gui.setScreen(new AccountLinkingScreen(this));
+                minecraft.setScreen(new AccountLinkingScreen(this));
                 return;
             }
             String sanitized = sanitizeFolderName(s.worldName);
@@ -942,21 +943,21 @@ public class SaveManagerScreen extends Screen {
     // ── Rendering ──
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (ConfigManager.isSolidBackground()) {
             context.fill(0, 0, this.width, this.height, UITheme.Colors.BACKGROUND);
         } else {
-            super.extractBackground(context, mouseX, mouseY, delta);
+            super.renderBackground(context, mouseX, mouseY, delta);
         }
     }
 
     @Override
-    public void extractRenderState(@org.checkerframework.checker.nullness.qual.NonNull GuiGraphicsExtractor ctx,
+    public void render(@org.checkerframework.checker.nullness.qual.NonNull GuiGraphics ctx,
             int mouseX,
             int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
+        super.render(ctx, mouseX, mouseY, delta);
         updateButtonStates();
-        boolean deleteDown = InputConstants.isKeyDown(InputConstants.KEY_DELETE);
+        boolean deleteDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), InputConstants.KEY_DELETE);
         if (deleteDown && !wasDeleteDown && confirmPopup == null && versionPopup == null
                 && deleteBtn != null && deleteBtn.active)
             onDelete();
@@ -967,7 +968,7 @@ public class SaveManagerScreen extends Screen {
 
         if (quotaLoading) {
             quotaSpinner.setPosition(cx - quotaSpinner.getWidth() / 2, titleY + 12);
-            quotaSpinner.extractRenderState(ctx, mouseX, mouseY, delta);
+            quotaSpinner.render(ctx, mouseX, mouseY, delta);
         } else {
             UIDraw.centeredText(ctx, java.util.Objects.requireNonNull(computeQuotaLine()), cx, titleY + 14,
                     UITheme.Colors.TEXT_MUTED);
@@ -980,23 +981,23 @@ public class SaveManagerScreen extends Screen {
         renderSavePanel(ctx, mouseX, mouseY, delta, true);
         renderSavePanel(ctx, mouseX, mouseY, delta, false);
         if (starTooltipText != null) {
-            ctx.setComponentTooltipForNextFrame(font,
+            ctx.renderComponentTooltip(font,
                     List.of(Component.literal(starTooltipText)), mouseX, mouseY);
         }
 
         // Re-render action buttons on top of panels so they're always clickable
-        uploadBtn.extractRenderState(ctx, mouseX, mouseY, delta);
-        downloadBtn.extractRenderState(ctx, mouseX, mouseY, delta);
-        deleteBtn.extractRenderState(ctx, mouseX, mouseY, delta);
+        uploadBtn.render(ctx, mouseX, mouseY, delta);
+        downloadBtn.render(ctx, mouseX, mouseY, delta);
+        deleteBtn.render(ctx, mouseX, mouseY, delta);
 
         toastManager.render(ctx, delta, mouseX, mouseY);
         if (versionPopup != null)
-            versionPopup.extractRenderState(ctx, mouseX, mouseY, delta);
+            versionPopup.render(ctx, mouseX, mouseY, delta);
         if (confirmPopup != null)
-            confirmPopup.extractRenderState(ctx, mouseX, mouseY, delta);
+            confirmPopup.render(ctx, mouseX, mouseY, delta);
     }
 
-    private void renderSavePanel(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta, boolean isLocal) {
+    private void renderSavePanel(GuiGraphics ctx, int mouseX, int mouseY, float delta, boolean isLocal) {
         List<?> saves = isLocal ? localSaves : cloudSaves;
         ScrollBar scrollBar = isLocal ? localScrollBar : cloudScrollBar;
         int panelX = isLocal ? localPanelX : cloudPanelX;
@@ -1012,7 +1013,7 @@ public class SaveManagerScreen extends Screen {
         boolean blockHover = toastManager.isMouseOverToast(mouseX, mouseY) || confirmPopup != null
                 || versionPopup != null;
 
-        if (scrollBar.updateAndRender(ctx, mouseX, mouseY, delta, minecraft.getWindow().handle())) {
+        if (scrollBar.updateAndRender(ctx, mouseX, mouseY, delta, minecraft.getWindow().getWindow())) {
             int newOffset = (int) Math.round(scrollBar.getScrollPercentage() * maxScroll);
             if (isLocal)
                 localScrollOffset = newOffset;
@@ -1027,7 +1028,7 @@ public class SaveManagerScreen extends Screen {
         if (loading && saves.isEmpty()) {
             LoadingSpinner spinner = isLocal ? localSpinner : cloudSpinner;
             spinner.setPosition(panelX + (panelW - spinner.getWidth()) / 2, listY + (listH - spinner.getHeight()) / 2);
-            spinner.extractRenderState(ctx, mouseX, mouseY, delta);
+            spinner.render(ctx, mouseX, mouseY, delta);
         }
         boolean pointerInList = !blockHover && mouseX >= panelX && mouseX < panelX + panelW
                 && mouseY >= listY && mouseY < listY + listH;
@@ -1101,7 +1102,7 @@ public class SaveManagerScreen extends Screen {
                 && (isLocal ? ACTIVE.upActive : ACTIVE.dlActive);
     }
 
-    private void renderRowProgress(GuiGraphicsExtractor ctx, int panelX, int panelW, int ry) {
+    private void renderRowProgress(GuiGraphics ctx, int panelX, int panelW, int ry) {
         int top = ry, bot = ry + ROW_HEIGHT;
         ctx.fill(panelX, top, panelX + panelW, bot, UITheme.Colors.SURFACE_HOVER);
         long total = ACTIVE.total;
@@ -1180,29 +1181,26 @@ public class SaveManagerScreen extends Screen {
     // ── Input handling ──
 
     @Override
-    public boolean mouseClicked(
-            net.minecraft.client.input.@org.checkerframework.checker.nullness.qual.NonNull MouseButtonEvent click,
-            boolean doubleClick) {
-        double mx = click.x(), my = click.y();
+    public boolean mouseClicked(double mx, double my, int button) {
         if (confirmPopup != null)
-            return confirmPopup.mouseClicked(click.x(), click.y(), click.button());
+            return confirmPopup.mouseClicked(mx, my, button);
         if (versionPopup != null)
-            return versionPopup.mouseClicked(click.x(), click.y(), click.button());
-        if (toastManager.mouseClicked(click.x(), click.y()))
+            return versionPopup.mouseClicked(mx, my, button);
+        if (toastManager.mouseClicked(mx, my))
             return true;
         if (toastManager.isMouseOverToast(mx, my))
             return true;
-        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && premiumHintX >= 0
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && premiumHintX >= 0
                 && mx >= premiumHintX && mx < premiumHintX + premiumHintW
                 && my >= premiumHintY - 1 && my < premiumHintY + 9) {
             UIDraw.playClick();
             openPremiumPage();
             return true;
         }
-        if (super.mouseClicked(click, false))
+        if (super.mouseClicked(mx, my, button))
             return true;
 
-        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && !localLoading && !cloudLoading && !ACTIVE.dlActive && !ACTIVE.upActive) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && !localLoading && !cloudLoading && !ACTIVE.dlActive && !ACTIVE.upActive) {
             int idx = clickedRowIndex(mx, my, localPanelX, localPanelW, localScrollOffset, localSaves.size());
             if (idx >= 0) {
                 int starX = localPanelX + localPanelW - STAR_SLOT;
@@ -1289,14 +1287,14 @@ public class SaveManagerScreen extends Screen {
         } else {
             dest = new SelectWorldScreen(java.util.Objects.requireNonNull(ScreenUtils.resolveRootParent(parent)));
         }
-        minecraft.gui.setScreen(dest);
+        minecraft.setScreen(dest);
     }
 
     private void openSavesFolder() {
         try {
             Path savesDir = minecraft.gameDirectory.toPath().resolve("saves");
             Files.createDirectories(savesDir);
-            com.mojang.blaze3d.Blaze3D.openUri(java.util.Objects.requireNonNull(savesDir.toUri()));
+            net.minecraft.Util.getPlatform().openUri(java.util.Objects.requireNonNull(savesDir.toUri()));
         } catch (Exception e) {
             SaveManagerMod.LOGGER.warn("Failed to open saves folder - {}", extractErrorMessage(e));
             toastManager.showError("Failed to open saves folder");
@@ -1339,7 +1337,7 @@ public class SaveManagerScreen extends Screen {
         });
     }
 
-    private void renderPremiumHint(GuiGraphicsExtractor ctx, int cx, int y) {
+    private void renderPremiumHint(GuiGraphics ctx, int cx, int y) {
         premiumHintX = -1;
         if (quotaLoading || AccountState.isPremium())
             return;
@@ -1368,7 +1366,7 @@ public class SaveManagerScreen extends Screen {
 
     private static void openPremiumPage() {
         try {
-            com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI("https://choculaterie.com/premium"));
+            net.minecraft.Util.getPlatform().openUri(new java.net.URI("https://choculaterie.com/premium"));
         } catch (Exception e) {
             SaveManagerMod.LOGGER.warn("[SM] premium link: failed to open - {}", e.toString());
         }

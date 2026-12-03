@@ -30,16 +30,16 @@ public abstract class CreateWorldScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "init", at = @At("TAIL"), remap = false)
+    @Inject(method = "init", at = @At("TAIL"))
     private void savemanager$init(CallbackInfo ci) {
         if (savemanager$hasWorlds())
             return;
         savemanager$cloud = addRenderableWidget(new CloudButton(6, 6, 20, 20,
-                b -> this.minecraft.gui.setScreen(new SaveManagerScreen(new SelectWorldScreen(new TitleScreen())))));
+                b -> this.minecraft.setScreen(new SaveManagerScreen(new SelectWorldScreen(new TitleScreen())))));
         savemanager$place();
     }
 
-    @Inject(method = "repositionElements", at = @At("TAIL"), remap = false)
+    @Inject(method = "repositionElements", at = @At("TAIL"))
     private void savemanager$reposition(CallbackInfo ci) {
         savemanager$place();
     }

@@ -1,6 +1,7 @@
 package com.choculaterie;
 
 import com.choculaterie.gui.SaveManagerScreen;
+import com.choculaterie.mixin.EntryListWidgetAccessor;
 import com.choculaterie.mixin.SelectWorldScreenAccessor;
 import com.choculaterie.network.NetworkManager;
 import com.choculaterie.sync.AutoSync;
@@ -46,7 +47,7 @@ public class SaveManagerClient implements ClientModInitializer {
             if (!(screen instanceof SelectWorldScreen))
                 return;
 
-            ScreenEvents.afterExtract(screen).register((s, context, mouseX, mouseY, delta) -> {
+            ScreenEvents.afterRender(screen).register((s, context, mouseX, mouseY, delta) -> {
                 WorldSelectionList levelList = ((SelectWorldScreenAccessor) s).getLevelList();
                 if (levelList == null)
                     return;
@@ -72,8 +73,8 @@ public class SaveManagerClient implements ClientModInitializer {
                     if (folderName == null || !changed.contains(folderName))
                         continue;
 
-                    int entryTop = entry.getY();
-                    int entryHeight = entry.getHeight();
+                    int entryTop = ((EntryListWidgetAccessor) levelList).invokeGetRowTop(i);
+                    int entryHeight = ((EntryListWidgetAccessor) levelList).getItemHeight();
                     if (entryTop + entryHeight < listY || entryTop > listBottom)
                         continue;
 
@@ -91,13 +92,13 @@ public class SaveManagerClient implements ClientModInitializer {
                         hoveredTooltipWorld = folderName;
 
                     if (clicked && inBounds) {
-                        Minecraft.getInstance().gui.setScreen(new SaveManagerScreen(s, folderName));
+                        Minecraft.getInstance().setScreen(new SaveManagerScreen(s, folderName));
                         return;
                     }
                 }
 
                 if (hoveredTooltipWorld != null) {
-                    context.setComponentTooltipForNextFrame(tr, List.of(
+                    context.renderComponentTooltip(tr, List.of(
                             Component.literal("Marked as favorite"),
                             Component.literal("Click to upload to the cloud")), mouseX, mouseY);
                 }

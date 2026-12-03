@@ -29,10 +29,10 @@ public abstract class SinglePlayerScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "init", at = @At("TAIL"), remap = false)
+    @Inject(method = "init", at = @At("TAIL"))
     private void savemanager$init(CallbackInfo ci) {
         savemanager$cloud = addRenderableWidget(new CloudButton(6, 6, 20, 20,
-                b -> this.minecraft.gui.setScreen(new SaveManagerScreen((Screen) (Object) this))));
+                b -> this.minecraft.setScreen(new SaveManagerScreen((Screen) (Object) this))));
         savemanager$place();
 
         Minecraft mc = Minecraft.getInstance();
@@ -46,11 +46,6 @@ public abstract class SinglePlayerScreenMixin extends Screen {
             List<String> changed = WatchManager.getChangedWorlds(savesDir);
             WatchManager.setPendingNotifications(changed);
         });
-    }
-
-    @Inject(method = "repositionElements", at = @At("TAIL"), remap = false)
-    private void savemanager$reposition(CallbackInfo ci) {
-        savemanager$place();
     }
 
     @Unique

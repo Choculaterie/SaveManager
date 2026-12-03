@@ -8,7 +8,7 @@
     "Choculat"
   ],
   "contributors": [
-      "soller"
+    "soller"
   ],
   "contact": {
     "sources": "https://github.com/Choculaterie/SaveManager"
@@ -29,9 +29,9 @@
   ],
   "depends": {
     "fabricloader": ">=0.18.5",
-    "minecraft": "~26.3",
-    "java": ">=25",
+    "minecraft": ">=1.21 <=1.21.1",
+    "java": ">=21",
     "fabric-api": "*",
-    "vanilib": ">=1.0.1"
+    "vanilib": ">=1.0.2"
   }
 }

@@ -3,17 +3,16 @@ package com.choculaterie.sync;
 import com.choculaterie.SaveManagerMod;
 import com.choculaterie.util.ConfigManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 public final class SyncIndicator {
 
-    private static final Identifier ID = Identifier.fromNamespaceAndPath("savemanager", "sync_indicator");
+    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("savemanager", "sync_indicator");
     private static final Component SYNCING_TEXT = Component.literal("Syncing world to Choculaterie");
 
     private static final float FADE_SPEED_FACTOR = 0.2F;
@@ -36,7 +35,7 @@ public final class SyncIndicator {
                     ConfigManager.isSyncIndicatorEnabled());
         }
 
-        HudElementRegistry.addLast(ID, (context, tickCounter) -> {
+        HudRenderCallback.EVENT.register((context, tickCounter) -> {
             if (!ConfigManager.isSyncIndicatorEnabled())
                 return;
             if (indicatorValue <= 0.0F && lastIndicatorValue <= 0.0F)
@@ -54,12 +53,11 @@ public final class SyncIndicator {
                 return;
 
             int width = font.width(SYNCING_TEXT);
-            int color = ARGB.color(alpha, -1);
+            int color = ((alpha & 0xFF) << 24) | 0x00FFFFFF;
             int x = context.guiWidth() - width - PADDING_RIGHT;
             int y = context.guiHeight() - LINE_HEIGHT - PADDING_BOTTOM;
 
-            context.nextStratum();
-            context.textWithBackdrop(font, SYNCING_TEXT, x, y, width, color);
+            context.drawStringWithBackdrop(font, SYNCING_TEXT, x, y, width, color);
         });
     }
 

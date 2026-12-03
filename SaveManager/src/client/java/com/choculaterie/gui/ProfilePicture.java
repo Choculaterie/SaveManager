@@ -3,7 +3,7 @@ package com.choculaterie.gui;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class ProfilePicture {
     private static final int MAX_SIZE = 512;
-    private static final Map<String, Identifier> TEXTURES = new ConcurrentHashMap<>();
+    private static final Map<String, ResourceLocation> TEXTURES = new ConcurrentHashMap<>();
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -35,11 +35,11 @@ public final class ProfilePicture {
 
     private ProfilePicture() {}
 
-    public static Identifier get(String url, int pixelSize) {
+    public static ResourceLocation get(String url, int pixelSize) {
         if (url == null || url.isBlank()) return null;
         int size = Math.max(16, Math.min(MAX_SIZE, pixelSize));
         String key = url + "#" + size;
-        Identifier texture = TEXTURES.get(key);
+        ResourceLocation texture = TEXTURES.get(key);
         if (texture != null || FAILED.contains(url) || !PENDING.add(key)) return texture;
         CompletableFuture.supplyAsync(() -> fetchSquarePng(url, size)).whenComplete((png, err) -> {
             if (png == null) {
@@ -52,11 +52,11 @@ public final class ProfilePicture {
                 try {
                     NativeImage image = NativeImage.read(png);
                     String name = "pfp_" + UUID.randomUUID().toString().replace("-", "");
-                    DynamicTexture dynamic = new DynamicTexture(() -> "savemanager:" + name, image);
-                    Identifier id = Identifier.parse("savemanager:" + name);
+                    DynamicTexture dynamic = new DynamicTexture(image);
+                    ResourceLocation id = ResourceLocation.parse("savemanager:" + name);
                     client.getTextureManager().register(id, dynamic);
                     dynamic.upload();
-                    Identifier previous = TEXTURES.put(key, id);
+                    ResourceLocation previous = TEXTURES.put(key, id);
                     if (previous != null) client.getTextureManager().release(previous);
                 } catch (Exception e) {
                     FAILED.add(url);

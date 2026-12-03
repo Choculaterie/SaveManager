@@ -4,7 +4,7 @@ import com.choculaterie.vanilib.gui.theme.UIDraw;
 import com.choculaterie.vanilib.gui.theme.UIIcon;
 import com.choculaterie.vanilib.gui.theme.UITheme;
 import com.choculaterie.vanilib.gui.widget.CustomButton;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
@@ -15,11 +15,11 @@ public class CloudButton extends CustomButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
         boolean uploading = SaveManagerScreen.isUploading();
         boolean downloading = SaveManagerScreen.isDownloading();
         setIcon(uploading ? UIIcon.UPLOAD : downloading ? UIIcon.DOWNLOAD : UIIcon.CLOUD);
-        super.extractContents(context, mouseX, mouseY, delta);
+        super.renderWidget(context, mouseX, mouseY, delta);
 
         if (uploading || downloading) {
             double frac = SaveManagerScreen.transferProgress();

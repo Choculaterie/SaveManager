@@ -200,7 +200,7 @@ public final class AutoSync {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             try {
-                SystemToast.addOrUpdate(mc.gui.toastManager(), SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
+                SystemToast.addOrUpdate(mc.getToasts(), SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
                         Component.literal("Sync stopped: " + folder),
                         Component.literal(reason));
             } catch (Throwable ignored) {
@@ -212,7 +212,7 @@ public final class AutoSync {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             try {
-                SystemToast.addOrUpdate(mc.gui.toastManager(), SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
+                SystemToast.addOrUpdate(mc.getToasts(), SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
                         Component.literal("Sync paused: " + folder),
                         Component.literal("Changed on another device. Open Save Manager to resolve."));
             } catch (Throwable ignored) {
