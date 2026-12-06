@@ -33,6 +33,7 @@ public class NetworkManager {
 
     private static final String UPLOAD_BASE_URL = "https://upload.choculaterie.com";
     private static final String API_KEY_HEADER = "X-Save-Key";
+    private static final String R2_HEADER = "X-SaveManager-R2";
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -96,6 +97,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + API_BASE_PATH + "/quota-info"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .GET()
                 .build();
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
@@ -108,6 +110,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + SYNC_BASE_PATH + "/" + encodedWorld + "/versions"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .GET()
                 .build();
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
@@ -123,6 +126,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + API_BASE_PATH + "/list"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .GET()
                 .build();
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
@@ -153,6 +157,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + SYNC_BASE_PATH + "/" + encodedWorld + "/begin"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
                 .build();
@@ -174,6 +179,7 @@ public class NetworkManager {
         conn.setDoOutput(true);
         conn.setRequestMethod("POST");
         conn.setRequestProperty(API_KEY_HEADER, apiKey);
+        conn.setRequestProperty(R2_HEADER, "1");
         conn.setRequestProperty("Content-Type", "application/octet-stream");
         conn.setRequestProperty("User-Agent", "SaveManager/1.0");
         conn.setConnectTimeout(30_000);
@@ -203,6 +209,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + SYNC_BASE_PATH + "/" + sessionId + "/commit"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
@@ -248,6 +255,7 @@ public class NetworkManager {
                 conn.setDoInput(true);
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty(API_KEY_HEADER, apiKey);
+                conn.setRequestProperty(R2_HEADER, "1");
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                 conn.setRequestProperty("Accept", "application/json");
                 conn.setRequestProperty("Connection", "keep-alive");
@@ -366,6 +374,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + API_BASE_PATH + "/names"))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .GET()
                 .build();
 
@@ -392,14 +401,66 @@ public class NetworkManager {
 
     public CompletableFuture<Path> downloadWorldSave(String saveId, Path destinationDirectory,
             BiConsumer<Long, Long> progressCallback, BooleanSupplier cancelled) {
-        return downloadFrom(BASE_URL + API_BASE_PATH + "/download/" + saveId,
-                destinationDirectory, progressCallback, cancelled);
+        String fallback = BASE_URL + API_BASE_PATH + "/download/" + saveId;
+        return fetchJson(BASE_URL + API_BASE_PATH + "/download/" + saveId + "/link")
+                .thenCompose(link -> {
+                    if (link == null || !link.has("url"))
+                        return downloadFrom(fallback, destinationDirectory, progressCallback, cancelled);
+                    return downloadFrom(link.get("url").getAsString(), false, destinationDirectory,
+                            progressCallback, cancelled)
+                            .exceptionallyCompose(e -> isCancellation(e)
+                                    ? CompletableFuture.failedFuture(e)
+                                    : downloadFrom(fallback, destinationDirectory, progressCallback, cancelled));
+                });
     }
 
     public CompletableFuture<Path> downloadVersion(String versionId, Path destinationDirectory,
             BiConsumer<Long, Long> progressCallback, BooleanSupplier cancelled) {
-        return downloadFrom(BASE_URL + SYNC_BASE_PATH + "/download/" + versionId,
-                destinationDirectory, progressCallback, cancelled);
+        String fallback = BASE_URL + SYNC_BASE_PATH + "/download/" + versionId;
+        return fetchJson(fallback + "/links")
+                .thenCompose(links -> {
+                    if (links == null || !links.has("entries"))
+                        return downloadFrom(fallback, destinationDirectory, progressCallback, cancelled);
+                    return CompletableFuture.supplyAsync(() -> {
+                        try {
+                            return R2Download.downloadVersion(httpClient, links, destinationDirectory,
+                                    progressCallback, cancelled);
+                        } catch (IOException e) {
+                            throw new java.util.concurrent.CompletionException(e);
+                        }
+                    }).exceptionallyCompose(e -> isCancellation(e)
+                            ? CompletableFuture.failedFuture(e)
+                            : downloadFrom(fallback, destinationDirectory, progressCallback, cancelled));
+                });
+    }
+
+    private CompletableFuture<JsonObject> fetchJson(String url) {
+        validateApiKey();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
+                .GET()
+                .build();
+        return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+                .thenApply(res -> {
+                    if (res.statusCode() != 200)
+                        return (JsonObject) null;
+                    try {
+                        return JsonParser.parseString(res.body()).getAsJsonObject();
+                    } catch (Exception e) {
+                        return (JsonObject) null;
+                    }
+                })
+                .exceptionally(e -> null);
+    }
+
+    private static boolean isCancellation(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.util.concurrent.CancellationException)
+                return true;
+        }
+        return false;
     }
 
     private CompletableFuture<Path> downloadFrom(String url, Path destinationDirectory,
@@ -409,13 +470,20 @@ public class NetworkManager {
 
     private CompletableFuture<Path> downloadFrom(String url, Path destinationDirectory,
             BiConsumer<Long, Long> progressCallback, BooleanSupplier cancelled) {
-        validateApiKey();
-        HttpRequest req = HttpRequest.newBuilder()
+        return downloadFrom(url, true, destinationDirectory, progressCallback, cancelled);
+    }
+
+    private CompletableFuture<Path> downloadFrom(String url, boolean authenticated, Path destinationDirectory,
+            BiConsumer<Long, Long> progressCallback, BooleanSupplier cancelled) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header(API_KEY_HEADER, apiKey)
                 .header("Accept-Encoding", "identity")
-                .GET()
-                .build();
+                .GET();
+        if (authenticated) {
+            validateApiKey();
+            builder.header(API_KEY_HEADER, apiKey).header(R2_HEADER, "1");
+        }
+        HttpRequest req = builder.build();
 
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream())
                 .thenCompose(response -> CompletableFuture.supplyAsync(() -> {
@@ -491,6 +559,7 @@ public class NetworkManager {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + API_BASE_PATH + "/delete/" + saveId))
                 .header(API_KEY_HEADER, apiKey)
+                .header(R2_HEADER, "1")
                 .DELETE()
                 .build();
         return httpClient.sendAsync(req, HttpResponse.BodyHandlers.ofString())
