@@ -12,6 +12,7 @@ import java.io.FileWriter;
 public final class ConfigManager {
     private static final String CONFIG_FILE = "save-manager-settings.json";
     private static final String SYNC_INDICATOR_KEY = "showSyncIndicator";
+    private static final String UPDATE_ALERTS_KEY = "updateAlerts";
     private static final String SOLID_BACKGROUND_KEY = "solidBackground";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -66,6 +67,24 @@ public final class ConfigManager {
         try {
             JsonObject json = read();
             json.addProperty(SYNC_INDICATOR_KEY, enabled);
+            write(json);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean isUpdateAlertsEnabled() {
+        try {
+            JsonObject json = read();
+            return !json.has(UPDATE_ALERTS_KEY) || json.get(UPDATE_ALERTS_KEY).getAsBoolean();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    public static void setUpdateAlertsEnabled(boolean enabled) {
+        try {
+            JsonObject json = read();
+            json.addProperty(UPDATE_ALERTS_KEY, enabled);
             write(json);
         } catch (Exception ignored) {
         }

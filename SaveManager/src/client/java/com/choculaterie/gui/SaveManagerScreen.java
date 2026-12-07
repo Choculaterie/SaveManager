@@ -79,7 +79,7 @@ public class SaveManagerScreen extends Screen {
     private int visibleRows = 1;
     private ConfirmPopup confirmPopup = null;
     private boolean wasDeleteDown;
-    private CustomButton uploadBtn, downloadBtn, deleteBtn, refreshBtn;
+    private CustomButton uploadBtn, downloadBtn, deleteBtn, refreshBtn, settingsBtn;
     private String quotaFormatted = "Loading";
     private long quotaBytes = 5L * 1024L * 1024L * 1024L;
     private boolean quotaLoading = false;
@@ -156,8 +156,9 @@ public class SaveManagerScreen extends Screen {
         refreshBtn = addBtn(margin + btnSize + HEADER_BUTTON_GAP, margin, btnSize, btnSize, "", b -> refresh());
         refreshBtn.setIcon(UIIcon.REFRESH);
         addBtn(this.width - margin - btnSize * 2 - HEADER_BUTTON_GAP, margin, btnSize, btnSize, "", b -> openSavesFolder()).setIcon(UIIcon.FOLDER);
-        addBtn(this.width - margin - btnSize, margin, btnSize, btnSize, "",
-                b -> minecraft.setScreen(new AccountLinkingScreen(this))).setIcon(UIIcon.SLIDERS);
+        settingsBtn = addBtn(this.width - margin - btnSize, margin, btnSize, btnSize, "",
+                b -> minecraft.setScreen(new AccountLinkingScreen(this)));
+        settingsBtn.setIcon(UIIcon.SLIDERS);
 
         int totalW = this.width - 60;
         int panelW = (totalW - PANEL_GAP) / 2;
@@ -723,6 +724,15 @@ public class SaveManagerScreen extends Screen {
         });
     }
 
+    static final int UPDATE_DOT_SIZE = 6;
+
+    static void drawUpdateDot(GuiGraphics ctx, int x, int y) {
+        ctx.fill(x, y, x + 6, y + 6, 0xFF1E0A0A);
+        ctx.fill(x + 1, y + 1, x + 5, y + 5, 0xFFFF5555);
+        ctx.fill(x + 1, y + 1, x + 2, y + 2, 0xFFFFAAAA);
+        ctx.fill(x + 4, y + 4, x + 5, y + 5, 0xFFAA0000);
+    }
+
     private void openVersionPopup(CloudSave s, List<CloudVersion> versions, Path savesDir) {
         versionPopup = new VersionPickerPopup<>("Which version of \"" + s.worldName + "\"?",
                 versions, CloudVersion::label,
@@ -795,14 +805,19 @@ public class SaveManagerScreen extends Screen {
         if (s.fileSizeBytes > 0)
             ACTIVE.total = s.fileSizeBytes;
 
-        var download = versionId == null
+        String fetchVersion = versionId != null ? versionId : s.headVersionId;
+        downloadWholeWorld(s, savesDir, versionId, fetchVersion, tmpDir);
+    }
+
+    private void downloadWholeWorld(CloudSave s, Path savesDir, String versionId, String fetchVersion, Path tmpDir) {
+        var download = fetchVersion == null
                 ? networkManager.downloadWorldSave(s.id, tmpDir, (downloaded, total) -> {
                     ACTIVE.bytes = Math.max(0L, downloaded);
                     if (total > 0)
                         ACTIVE.total = total;
                     ACTIVE.updateSpeed();
                 }, () -> ACTIVE.cancelled)
-                : networkManager.downloadVersion(versionId, tmpDir, (downloaded, total) -> {
+                : networkManager.downloadVersion(fetchVersion, tmpDir, (downloaded, total) -> {
                     ACTIVE.bytes = Math.max(0L, downloaded);
                     if (total > 0)
                         ACTIVE.total = total;
@@ -833,7 +848,7 @@ public class SaveManagerScreen extends Screen {
                 });
                 return;
             }
-            net.minecraft.client.Minecraft.getInstance().execute(() -> ACTIVE.unzipping = true);
+            ACTIVE.unzipping = true;
             String baseName = sanitizeFolderName(s.worldName);
             if (baseName.isEmpty())
                 baseName = "world";
@@ -989,6 +1004,8 @@ public class SaveManagerScreen extends Screen {
         uploadBtn.render(ctx, mouseX, mouseY, delta);
         downloadBtn.render(ctx, mouseX, mouseY, delta);
         deleteBtn.render(ctx, mouseX, mouseY, delta);
+        if (settingsBtn != null && com.choculaterie.util.UpdateChecker.available() != null)
+            drawUpdateDot(ctx, settingsBtn.getX() + settingsBtn.getWidth() - 4, settingsBtn.getY() - 2);
 
         toastManager.render(ctx, delta, mouseX, mouseY);
         if (versionPopup != null)
@@ -1536,7 +1553,7 @@ public class SaveManagerScreen extends Screen {
         }
     }
 
-    private static void deleteDirectoryRecursively(Path dir) throws Exception {
+    static void deleteDirectoryRecursively(Path dir) throws Exception {
         if (!Files.exists(dir))
             return;
         Files.walkFileTree(dir, new SimpleFileVisitor<Path>() {
@@ -1595,9 +1612,7 @@ public class SaveManagerScreen extends Screen {
 
     static Path installWorldZip(Path zipPath, Path savesDir, String baseName, String headVersionId,
             Runnable abortCheck) throws Exception {
-        Path targetBase = savesDir.resolve(baseName);
         Path stagedDir = null;
-        Path displaced = null;
         try {
             Path work = savesDir.resolve(".savemanager-temp");
             Files.createDirectories(work);
@@ -1622,6 +1637,24 @@ public class SaveManagerScreen extends Screen {
                 stagedDir = lifted;
             }
 
+            Path installed = installWorldDir(stagedDir, savesDir, baseName, headVersionId);
+            stagedDir = null;
+            return installed;
+        } finally {
+            if (stagedDir != null) {
+                try { deleteDirectoryRecursively(stagedDir); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    static Path installWorldDir(Path stagedDir, Path savesDir, String baseName, String headVersionId)
+            throws Exception {
+        if (!Files.isRegularFile(stagedDir.resolve("level.dat")))
+            throw new IOException("That copy has no level.dat. Your save was left untouched.");
+        Path targetBase = savesDir.resolve(baseName);
+        Path work = savesDir.resolve(".savemanager-temp");
+        Path displaced = null;
+        try {
             if (Files.exists(targetBase)) {
                 displaced = work.resolve(baseName + "-old-" + UUID.randomUUID());
                 Files.move(targetBase, displaced, StandardCopyOption.ATOMIC_MOVE);

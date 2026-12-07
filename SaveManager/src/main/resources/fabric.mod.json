@@ -32,6 +32,6 @@
     "minecraft": ">=1.21 <=1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "vanilib": ">=1.0.2"
+    "vanilib": ">=1.0.3"
   }
 }

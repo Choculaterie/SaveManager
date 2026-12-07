@@ -434,6 +434,25 @@ public class NetworkManager {
                 });
     }
 
+    public CompletableFuture<Boolean> assembleVersion(String versionId, Path currentWorld,
+            java.util.Map<String, String> hashCache, Path target,
+            BiConsumer<Long, Long> progressCallback, BooleanSupplier cancelled) {
+        return fetchJson(BASE_URL + SYNC_BASE_PATH + "/download/" + versionId + "/links")
+                .thenCompose(links -> {
+                    if (links == null || !links.has("entries"))
+                        return CompletableFuture.completedFuture(false);
+                    return CompletableFuture.supplyAsync(() -> {
+                        try {
+                            R2Download.assemble(httpClient, links, currentWorld, hashCache, target,
+                                    progressCallback, cancelled);
+                            return true;
+                        } catch (IOException e) {
+                            throw new java.util.concurrent.CompletionException(e);
+                        }
+                    });
+                });
+    }
+
     private CompletableFuture<JsonObject> fetchJson(String url) {
         validateApiKey();
         HttpRequest req = HttpRequest.newBuilder()

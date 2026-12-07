@@ -35,6 +35,7 @@ public class SaveManagerClient implements ClientModInitializer {
             syncNetwork.setApiKey(savedKey);
         AutoSync.start(syncNetwork);
         SyncIndicator.register();
+        com.choculaterie.util.UpdateChecker.start();
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             try {

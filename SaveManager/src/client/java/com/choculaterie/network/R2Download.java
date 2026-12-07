@@ -17,14 +17,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -35,6 +39,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
+import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
+
+import com.choculaterie.sync.WorldManifest;
 
 final class R2Download {
     private static final int PARALLEL = 6;
@@ -119,6 +127,112 @@ final class R2Download {
             pool.shutdownNow();
             deleteTree(blobDir);
         }
+    }
+
+    static void assemble(HttpClient http, JsonObject links, Path currentWorld, Map<String, String> hashCache,
+            Path target, BiConsumer<Long, Long> progress, BooleanSupplier cancelled) throws IOException {
+        List<Entry> entries = parse(links.getAsJsonArray("entries"));
+
+        Map<String, Path> local = new HashMap<>();
+        if (currentWorld != null && Files.isDirectory(currentWorld)) {
+            Map<String, String> cache = new HashMap<>(hashCache == null ? Map.of() : hashCache);
+            for (WorldManifest.Entry e : WorldManifest.buildCached(currentWorld, cache))
+                local.putIfAbsent(e.sha256.toLowerCase(Locale.ROOT), e.source);
+        }
+        if (cancelled.getAsBoolean())
+            throw new CancellationException("Cancelled");
+
+        Map<String, Entry> missing = new LinkedHashMap<>();
+        for (Entry e : entries) {
+            if (e.payload() > 0 && !local.containsKey(e.sha256()))
+                missing.putIfAbsent(e.sha256(), e);
+        }
+        long total = missing.values().stream().mapToLong(Entry::deflated).sum();
+        AtomicLong done = new AtomicLong();
+        report(progress, 0, total);
+
+        Files.createDirectories(target);
+        Path root = target.toAbsolutePath().normalize();
+        Path blobDir = Files.createTempDirectory(target.getParent(), "r2-");
+        ExecutorService pool = Executors.newFixedThreadPool(PARALLEL, r -> {
+            Thread t = new Thread(r, "SaveManager-R2");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (Entry e : missing.values()) {
+                futures.add(pool.submit(() -> {
+                    fetch(http, e, blobDir.resolve(e.sha256()), done, total, progress, cancelled);
+                    return null;
+                }));
+            }
+            for (Future<?> f : futures) {
+                try {
+                    f.get();
+                } catch (ExecutionException ex) {
+                    futures.forEach(x -> x.cancel(true));
+                    Throwable cause = ex.getCause();
+                    if (cause instanceof CancellationException c)
+                        throw c;
+                    if (cause instanceof IOException io)
+                        throw io;
+                    throw new IOException(cause);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(ex);
+                }
+            }
+
+            for (Entry e : entries) {
+                if (cancelled.getAsBoolean())
+                    throw new CancellationException("Cancelled");
+                Path dest = root.resolve(e.path()).normalize();
+                if (!dest.startsWith(root) || dest.equals(root))
+                    throw new IOException("Unsafe path in cloud version: " + e.path());
+                Files.createDirectories(dest.getParent());
+                if (e.payload() == 0) {
+                    Files.write(dest, new byte[0]);
+                    continue;
+                }
+                Path source = local.get(e.sha256());
+                if (source != null) {
+                    try {
+                        Files.createLink(dest, source);
+                    } catch (IOException | UnsupportedOperationException linkFailed) {
+                        Files.copy(source, dest, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } else {
+                    inflate(blobDir.resolve(e.sha256()), dest, e);
+                }
+            }
+            report(progress, total, total);
+        } finally {
+            pool.shutdownNow();
+            deleteTree(blobDir);
+        }
+    }
+
+    private static void inflate(Path blob, Path dest, Entry e) throws IOException {
+        MessageDigest sha;
+        try {
+            sha = MessageDigest.getInstance("SHA-256");
+        } catch (Exception ex) {
+            throw new IOException("SHA-256 unavailable", ex);
+        }
+        long size = 0;
+        try (InputStream in = new InflaterInputStream(Files.newInputStream(blob), new Inflater(true), 128 * 1024);
+                OutputStream out = Files.newOutputStream(dest)) {
+            byte[] buffer = new byte[128 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                sha.update(buffer, 0, read);
+                size += read;
+            }
+        }
+        if (size != e.size() || !HexFormat.of().formatHex(sha.digest()).equals(e.sha256()))
+            throw new IOException("Downloaded file doesn't match the cloud copy: " + e.path());
     }
 
     private static void fetch(HttpClient http, Entry e, Path target, AtomicLong done, long total,
