@@ -25,6 +25,7 @@ import net.minecraft.util.FormattedCharSequence;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -174,10 +175,60 @@ public class CloudUpdateScreen extends Screen {
         bytes = 0L;
         setStage(Stage.DOWNLOADING);
 
+        Path tempBase = savesDir().resolve(".savemanager-temp");
+        Path staged = tempBase.resolve(levelId + "-new-" + UUID.randomUUID());
+        try {
+            Files.createDirectories(tempBase);
+        } catch (Exception e) {
+            releaseLock();
+            fail("Couldn't prepare the download.");
+            return;
+        }
+
+        Path world = savesDir().resolve(levelId);
+        network.assembleVersion(headVersionId, Files.isDirectory(world) ? world : null,
+                SyncState.get(levelId).hashCache, staged, (done, size) -> {
+                    bytes = Math.max(0L, done);
+                    total = size;
+                }, () -> cancelled).whenComplete((assembled, err) -> {
+                    if (err == null && Boolean.TRUE.equals(assembled)) {
+                        try {
+                            setStage(Stage.INSTALLING);
+                            SaveManagerScreen.installWorldDir(staged, savesDir(), levelId, headVersionId);
+                            SaveManagerMod.LOGGER.info("[SM] launch update '{}': now at cloud version {} ({} bytes fetched)",
+                                    levelId, headVersionId, bytes);
+                            Minecraft.getInstance().execute(this::play);
+                        } catch (Exception ex) {
+                            SaveManagerMod.LOGGER.warn("[SM] launch update '{}': install failed - {}", levelId, ex.toString());
+                            fail(FormatUtils.extractErrorMessage(ex));
+                        } finally {
+                            deleteQuietly(staged);
+                            releaseLock();
+                        }
+                        return;
+                    }
+                    deleteQuietly(staged);
+                    if (err != null) {
+                        Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
+                        if (cause instanceof CancellationException || cancelled) {
+                            releaseLock();
+                            return;
+                        }
+                        SaveManagerMod.LOGGER.warn("[SM] launch update '{}': changed-files download failed, fetching the whole world - {}",
+                                levelId, cause.toString());
+                    }
+                    if (cancelled) {
+                        releaseLock();
+                        return;
+                    }
+                    bytes = 0L;
+                    downloadWhole(tempBase);
+                });
+    }
+
+    private void downloadWhole(Path tempBase) {
         Path tmpDir;
         try {
-            Path tempBase = savesDir().resolve(".savemanager-temp");
-            Files.createDirectories(tempBase);
             tmpDir = Files.createTempDirectory(tempBase, "savemanager-pull-");
         } catch (Exception e) {
             releaseLock();
@@ -216,6 +267,14 @@ public class CloudUpdateScreen extends Screen {
                 releaseLock();
             }
         });
+    }
+
+    private static void deleteQuietly(Path dir) {
+        try {
+            if (Files.exists(dir))
+                SaveManagerScreen.deleteDirectoryRecursively(dir);
+        } catch (Exception ignored) {
+        }
     }
 
     private void releaseLock() {

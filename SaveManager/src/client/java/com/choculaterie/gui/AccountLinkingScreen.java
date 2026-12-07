@@ -50,7 +50,10 @@ public class AccountLinkingScreen extends Screen {
     private int premiumLinkY = -1;
     private int premiumLinkW = 0;
 
-    private CustomButton linkBtn = null, indicatorBtn, backgroundBtn;
+    private CustomButton linkBtn = null, indicatorBtn, backgroundBtn, updatesBtn;
+    private int updateLinkX = -1, updateLinkY, updateLinkW;
+    private boolean showSyncPref;
+    private int prefCols = 2, prefTotal = 3;
     private int accountRowY, preferencesRowY;
     private int avatarSpace = 0;
     private int avatarSize = 64;
@@ -81,14 +84,19 @@ public class AccountLinkingScreen extends Screen {
         int cx = this.width / 2, btnW = 120;
         int rowH = UITheme.Dimensions.BUTTON_HEIGHT, gap = UITheme.Dimensions.BUTTON_GAP;
         contentW = Math.max(120, Math.min(320, this.width - UITheme.Dimensions.PADDING * 4));
-        int top = margin + btnSize + UITheme.Dimensions.PADDING;
+        int top = margin + btnSize + UITheme.Dimensions.PADDING
+                + (com.choculaterie.util.UpdateChecker.available() != null ? 12 : 0);
 
-        int prefW = Math.max(font.width("Sync message: Off"), font.width("Background: Transparent")) + 16;
-        boolean prefStacked = prefW * 2 + gap > this.width - UITheme.Dimensions.PADDING * 2;
+        int prefW = Math.max(Math.max(font.width("Sync message: Off"), font.width("Background: Transparent")),
+                font.width("Update alerts: Off")) + 16;
+        showSyncPref = AccountState.hasAutoSync();
+        int prefCount = showSyncPref ? 3 : 2;
+        prefCols = prefW * 2 + gap <= this.width - UITheme.Dimensions.PADDING * 2 ? 2 : 1;
+        int prefRowCount = (prefCount + prefCols - 1) / prefCols;
 
         int contentH;
         if (hasKey) {
-            int prefRows = prefStacked ? rowH * 2 + gap : rowH;
+            int prefRows = rowH * prefRowCount + gap * (prefRowCount - 1);
             int fixedH = 52 + rowH + 22 + prefRows + 14 + lineCount(noteText()) * LINE_H;
             int avail = this.height - top - UITheme.Dimensions.PADDING;
             avatarSize = 0;
@@ -153,23 +161,44 @@ public class AccountLinkingScreen extends Screen {
         applyKeyBtn.visible = false;
         addRenderableWidget(applyKeyBtn);
 
-        int indicatorX = prefStacked ? cx - prefW / 2 : cx - prefW - gap / 2;
-        int backgroundX = prefStacked ? cx - prefW / 2 : cx + gap - gap / 2;
-        int backgroundY = prefStacked ? prefButtonsY + rowH + gap : prefButtonsY;
-        indicatorBtn = new CustomButton(indicatorX, prefButtonsY, prefW, rowH,
+        prefTotal = prefCount;
+        int slot = 0;
+        int indicatorSlot = showSyncPref ? slot++ : -1;
+        int backgroundSlot = slot++;
+        int updatesSlot = slot;
+        indicatorBtn = new CustomButton(prefX(cx, prefW, gap, Math.max(0, indicatorSlot)),
+                prefY(rowH, gap, Math.max(0, indicatorSlot)), prefW, rowH,
                 Component.literal(indicatorLabel()), b -> toggleSyncIndicator());
-        indicatorBtn.visible = hasKey;
+        indicatorBtn.visible = hasKey && showSyncPref;
         addRenderableWidget(indicatorBtn);
 
-        backgroundBtn = new CustomButton(backgroundX, backgroundY, prefW, rowH,
+        backgroundBtn = new CustomButton(prefX(cx, prefW, gap, backgroundSlot),
+                prefY(rowH, gap, backgroundSlot), prefW, rowH,
                 Component.literal(backgroundLabel()), b -> toggleBackground());
         backgroundBtn.visible = hasKey;
         addRenderableWidget(backgroundBtn);
+
+        updatesBtn = new CustomButton(prefX(cx, prefW, gap, updatesSlot),
+                prefY(rowH, gap, updatesSlot), prefW, rowH,
+                Component.literal(updatesLabel()), b -> toggleUpdateAlerts());
+        updatesBtn.visible = hasKey;
+        addRenderableWidget(updatesBtn);
 
         if (hasKey) {
             networkManager.setApiKey(apiKey);
             refreshAccountState();
         }
+    }
+
+    private int prefX(int cx, int prefW, int gap, int slot) {
+        boolean aloneOnRow = prefCols == 2 && slot == prefTotal - 1 && prefTotal % 2 == 1;
+        if (prefCols == 1 || aloneOnRow)
+            return cx - prefW / 2;
+        return slot % 2 == 0 ? cx - prefW - gap / 2 : cx + gap - gap / 2;
+    }
+
+    private int prefY(int rowH, int gap, int slot) {
+        return prefButtonsY + (slot / prefCols) * (rowH + gap);
     }
 
     private static final int LINE_H = 10;
@@ -227,6 +256,23 @@ public class AccountLinkingScreen extends Screen {
         ConfigManager.setSyncIndicatorEnabled(!ConfigManager.isSyncIndicatorEnabled());
         if (indicatorBtn != null)
             indicatorBtn.setMessage(Component.literal(indicatorLabel()));
+    }
+
+    private static String updatesLabel() {
+        return ConfigManager.isUpdateAlertsEnabled() ? "Update alerts: On" : "Update alerts: Off";
+    }
+
+    private void toggleUpdateAlerts() {
+        ConfigManager.setUpdateAlertsEnabled(!ConfigManager.isUpdateAlertsEnabled());
+        rebuildWidgets();
+    }
+
+    private void openUpdatePage() {
+        try {
+            com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI(com.choculaterie.util.UpdateChecker.PAGE));
+        } catch (Exception e) {
+            SaveManagerMod.LOGGER.warn("[SM] update link: failed to open - {}", e.toString());
+        }
     }
 
     private int avatarX() {
@@ -293,8 +339,13 @@ public class AccountLinkingScreen extends Screen {
 
     private void refreshAccountState() {
         networkManager.getQuotaInfo().whenComplete((json, err) -> {
-            if (err == null)
+            if (err == null) {
                 AccountState.update(json);
+                minecraft.execute(() -> {
+                    if (minecraft.gui.screen() == this && AccountState.hasAutoSync() != showSyncPref)
+                        rebuildWidgets();
+                });
+            }
         });
     }
 
@@ -603,7 +654,23 @@ public class AccountLinkingScreen extends Screen {
         super.extractRenderState(context, confirmPopup != null ? -1 : mouseX, confirmPopup != null ? -1 : mouseY, delta);
         int cx = this.width / 2;
 
-        UIDraw.centeredText(context, title, cx, UIDraw.flatContentY(UITheme.Dimensions.PADDING_SMALL + 1, UITheme.Dimensions.BUTTON_HEIGHT), UITheme.Colors.TEXT_HIGHLIGHT);
+        int titleY = UIDraw.flatContentY(UITheme.Dimensions.PADDING_SMALL + 1, UITheme.Dimensions.BUTTON_HEIGHT);
+        UIDraw.centeredText(context, title, cx, titleY, UITheme.Colors.TEXT_HIGHLIGHT);
+
+        String update = com.choculaterie.util.UpdateChecker.available();
+        if (update != null) {
+            String line = "Version " + update + " is available on Modrinth";
+            updateLinkW = font.width(line) + SaveManagerScreen.UPDATE_DOT_SIZE + 4;
+            updateLinkX = cx - updateLinkW / 2;
+            updateLinkY = titleY + 12;
+            SaveManagerScreen.drawUpdateDot(context, updateLinkX, updateLinkY + 1);
+            boolean hover = confirmPopup == null && mouseX >= updateLinkX && mouseX <= updateLinkX + updateLinkW
+                    && mouseY >= updateLinkY - 2 && mouseY <= updateLinkY + 10;
+            UIDraw.text(context, hover ? Component.literal(line).withStyle(net.minecraft.ChatFormatting.UNDERLINE)
+                    : Component.literal(line), updateLinkX + SaveManagerScreen.UPDATE_DOT_SIZE + 4, updateLinkY, UITheme.Palette.GOLD);
+        } else {
+            updateLinkX = -1;
+        }
 
         String apiKey = ConfigManager.loadApiKey();
         boolean hasKey = apiKey != null && !apiKey.isBlank();
@@ -678,6 +745,13 @@ public class AccountLinkingScreen extends Screen {
         if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && isOverAvatar(click.x(), click.y())) {
             UIDraw.playClick();
             openProfilePicturePage();
+            return true;
+        }
+        if (click.button() == InputConstants.MOUSE_BUTTON_LEFT && updateLinkX >= 0
+                && click.x() >= updateLinkX && click.x() <= updateLinkX + updateLinkW
+                && click.y() >= updateLinkY - 2 && click.y() <= updateLinkY + 10) {
+            UIDraw.playClick();
+            openUpdatePage();
             return true;
         }
         if (premiumLinkX >= 0
