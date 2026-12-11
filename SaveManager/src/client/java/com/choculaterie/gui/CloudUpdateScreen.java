@@ -6,6 +6,7 @@ import com.choculaterie.network.NetworkManager;
 import com.choculaterie.sync.AutoSync;
 import com.choculaterie.sync.CloudPull;
 import com.choculaterie.sync.SyncState;
+import com.choculaterie.util.AccountState;
 import com.choculaterie.util.ConfigManager;
 import com.choculaterie.vanilib.gui.theme.ButtonStyle;
 import com.choculaterie.vanilib.gui.theme.UIDraw;
@@ -27,15 +28,18 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
 public class CloudUpdateScreen extends Screen {
 
-    private enum Stage { CHECKING, WAITING, DOWNLOADING, INSTALLING, CHOICE, FAILED }
+    private enum Stage { CHECKING, WAITING, DOWNLOADING, INSTALLING, CHOICE, OFFLINE, FAILED }
 
     private static final int LINE_H = 10;
     private static final int BAR_H = 6;
+    private static final int AUTO_RETRIES = 2;
+    private static final int RETRY_SECONDS = 3;
 
     private final String levelId;
     private final Runnable onCancel;
@@ -51,6 +55,7 @@ public class CloudUpdateScreen extends Screen {
     private String headVersionId;
     private String detail = "";
     private boolean neverSyncedHere;
+    private volatile int attempts;
 
     public CloudUpdateScreen(String levelId, Runnable onCancel) {
         super(Component.literal("Updating " + levelId));
@@ -73,7 +78,17 @@ public class CloudUpdateScreen extends Screen {
                 int x = cx - (w * 3 + gap * 2) / 2;
                 addRenderableWidget(new CustomButton(x, y, w, rowH, Component.literal("Use cloud version"),
                         b -> startDownload()).setIcon(UIIcon.DOWNLOAD).setStyle(ButtonStyle.PRIMARY));
-                addRenderableWidget(new CustomButton(x + w + gap, y, w, rowH, Component.literal("Play this copy"),
+                addRenderableWidget(new CustomButton(x + w + gap, y, w, rowH, Component.literal("Keep this copy"),
+                        b -> keepLocal()));
+                addRenderableWidget(new CustomButton(x + (w + gap) * 2, y, w, rowH, Component.literal("Back"),
+                        b -> back()));
+            }
+            case OFFLINE -> {
+                int w = Math.min(130, (this.width - UITheme.Dimensions.PADDING * 2 - gap * 2) / 3);
+                int x = cx - (w * 3 + gap * 2) / 2;
+                addRenderableWidget(new CustomButton(x, y, w, rowH, Component.literal("Retry"), b -> retry())
+                        .setStyle(ButtonStyle.PRIMARY));
+                addRenderableWidget(new CustomButton(x + w + gap, y, w, rowH, Component.literal("Play anyway"),
                         b -> play()));
                 addRenderableWidget(new CustomButton(x + (w + gap) * 2, y, w, rowH, Component.literal("Back"),
                         b -> back()));
@@ -116,6 +131,33 @@ public class CloudUpdateScreen extends Screen {
             return;
         }
         network.setApiKey(key);
+        if (AccountState.isKnown()) {
+            checkVersions();
+            return;
+        }
+        network.getQuotaInfo().orTimeout(10, TimeUnit.SECONDS).whenComplete((json, err) -> {
+            if (cancelled)
+                return;
+            if (err != null) {
+                Throwable cause = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
+                if (cause instanceof ApiException) {
+                    SaveManagerMod.LOGGER.warn("[SM] launch check '{}': account check refused - {}", levelId, cause.toString());
+                    Minecraft.getInstance().execute(this::play);
+                    return;
+                }
+                offline(cause);
+                return;
+            }
+            AccountState.update(json);
+            if (!AccountState.hasAutoSync()) {
+                Minecraft.getInstance().execute(this::play);
+                return;
+            }
+            checkVersions();
+        });
+    }
+
+    private void checkVersions() {
         network.syncVersions(levelId).orTimeout(10, TimeUnit.SECONDS).whenComplete((arr, err) -> {
             if (cancelled)
                 return;
@@ -126,8 +168,7 @@ public class CloudUpdateScreen extends Screen {
                     Minecraft.getInstance().execute(this::play);
                     return;
                 }
-                SaveManagerMod.LOGGER.warn("[SM] launch check '{}': cloud unreachable - {}", levelId, err.toString());
-                fail("Couldn't reach the cloud. Your local copy may be out of date.");
+                offline(cause);
                 return;
             }
             String head = null;
@@ -160,6 +201,34 @@ public class CloudUpdateScreen extends Screen {
             else
                 Minecraft.getInstance().execute(this::startDownload);
         });
+    }
+
+    private void offline(Throwable cause) {
+        SaveManagerMod.LOGGER.warn("[SM] launch check '{}': cloud unreachable (attempt {}) - {}",
+                levelId, attempts + 1, cause.toString());
+        if (attempts < AUTO_RETRIES) {
+            attempts++;
+            setStage(Stage.CHECKING);
+            CompletableFuture.delayedExecutor(RETRY_SECONDS, TimeUnit.SECONDS).execute(() -> {
+                if (!cancelled)
+                    check();
+            });
+            return;
+        }
+        setStage(Stage.OFFLINE);
+    }
+
+    private void retry() {
+        attempts = 0;
+        setStage(Stage.CHECKING);
+        check();
+    }
+
+    private void keepLocal() {
+        SyncState.keepLocal(levelId, headVersionId);
+        SaveManagerMod.LOGGER.info("[SM] launch check '{}': keeping this copy, it replaces cloud version {} on the next sync",
+                levelId, headVersionId);
+        play();
     }
 
     private void startDownload() {
@@ -296,7 +365,7 @@ public class CloudUpdateScreen extends Screen {
     }
 
     private void play() {
-        if (cancelled && stage != Stage.CHOICE && stage != Stage.FAILED)
+        if (cancelled && stage != Stage.CHOICE && stage != Stage.OFFLINE && stage != Stage.FAILED)
             return;
         CloudPull.bypassOnce(levelId);
         Minecraft.getInstance().createWorldOpenFlows().openWorld(levelId, onCancel);
@@ -339,6 +408,7 @@ public class CloudUpdateScreen extends Screen {
 
         String heading = switch (stage) {
             case CHOICE -> "\"" + levelId + "\" changed on another computer";
+            case OFFLINE -> "Can't reach the cloud";
             case FAILED -> "Couldn't update \"" + levelId + "\"";
             case CHECKING -> "Checking \"" + levelId + "\"";
             default -> "Updating \"" + levelId + "\"";
@@ -346,13 +416,17 @@ public class CloudUpdateScreen extends Screen {
         y += centered(context, heading, cx, y, maxW, UITheme.Colors.TEXT_HIGHLIGHT) + 6;
 
         String line = switch (stage) {
-            case CHECKING -> "Looking for a newer version in the cloud...";
+            case CHECKING -> attempts > 0
+                    ? "Waiting for a connection..."
+                    : "Looking for a newer version in the cloud...";
             case WAITING -> "Waiting for another upload to finish...";
             case DOWNLOADING -> "Changed on another computer. Downloading the latest version...";
             case INSTALLING -> "Installing the latest version...";
             case CHOICE -> neverSyncedHere
-                    ? "This copy has never been synced from this computer. Which one do you want to play?"
-                    : "This computer also has changes that aren't in the cloud. Which one do you want to play?";
+                    ? "This copy has never been synced from this computer. Which one do you want to keep? The other one will be replaced."
+                    : "This computer also has changes that aren't in the cloud. Which one do you want to keep? The other one will be replaced.";
+            case OFFLINE -> "Save Manager can't check if another device has a newer version of \"" + levelId
+                    + "\", so this copy may be out of date.";
             case FAILED -> detail;
         };
         y += centered(context, line, cx, y, maxW, UITheme.Colors.TEXT_MUTED) + 8;

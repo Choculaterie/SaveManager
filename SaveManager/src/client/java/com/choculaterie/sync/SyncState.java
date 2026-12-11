@@ -173,6 +173,17 @@ public final class SyncState {
         save();
     }
 
+    public static void keepLocal(String worldFolder, String cloudHead) {
+        WorldEntry e = get(worldFolder);
+        e.conflicted = false;
+        e.remoteHeadVersionId = null;
+        e.headVersionId = cloudHead;
+        e.pending = true;
+        e.failureCount = 0;
+        e.nextAttemptAtMs = 0;
+        save();
+    }
+
     public static boolean isConflicted(String worldFolder) {
         return get(worldFolder).conflicted;
     }
