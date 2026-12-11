@@ -1,5 +1,7 @@
 package com.choculaterie.sync;
 
+import com.choculaterie.util.AccountState;
+import com.choculaterie.util.ConfigManager;
 import com.choculaterie.vanilib.util.WatchManager;
 
 import java.io.IOException;
@@ -22,7 +24,9 @@ public final class CloudPull {
     public static boolean shouldCheck(String folder) {
         if (BYPASS.remove(folder))
             return false;
-        return AutoSync.isEnabled() && WatchManager.isWatching(folder);
+        if (!WatchManager.isWatching(folder) || ConfigManager.loadApiKey() == null)
+            return false;
+        return !AccountState.isKnown() || AutoSync.isEnabled();
     }
 
     public static void bypassOnce(String folder) {

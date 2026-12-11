@@ -70,7 +70,7 @@ public class SaveManagerScreen extends Screen {
     private final ToastManager toastManager;
     private final List<LocalSave> localSaves = new ArrayList<>();
     private final List<CloudSave> cloudSaves = new ArrayList<>();
-    private VersionPickerPopup<CloudVersion> versionPopup;
+    private VersionPickerPopup<?> versionPopup;
     private ScrollBar localScrollBar, cloudScrollBar;
     private int localScrollOffset = 0, cloudScrollOffset = 0;
     private int localSelectedIndex = -1, cloudSelectedIndex = -1;
@@ -607,20 +607,30 @@ public class SaveManagerScreen extends Screen {
         }, "SaveManager-sync").start();
     }
 
+    private static final String REPLACE_CLOUD = "Replace the cloud version with this copy";
+    private static final String UPLOAD_AS_COPY = "Upload this copy as a separate world";
+
     private void promptConflict(LocalSave s, String worldName) {
-        confirmPopup = new ConfirmPopup(this, "World Changed Elsewhere",
-                "\"" + worldName + "\" was updated from another device since this copy last synced. "
-                        + "Uploading would discard that. Upload this copy as a separate world instead? "
-                        + "Use Download to take the cloud version instead.",
-                () -> {
-                    confirmPopup = null;
+        versionPopup = new VersionPickerPopup<>("\"" + worldName + "\" changed on another device",
+                List.of(REPLACE_CLOUD, UPLOAD_AS_COPY), label -> label,
+                choice -> {
+                    versionPopup = null;
+                    if (REPLACE_CLOUD.equals(choice)) {
+                        String remote = SyncState.get(worldName).remoteHeadVersionId;
+                        if (remote == null || remote.isEmpty()) {
+                            toastManager.showError("Couldn't find the cloud version. Refresh and try again.");
+                            return;
+                        }
+                        toastManager.showInfo("Replacing the cloud version of \"" + worldName + "\"");
+                        beginDeltaSync(s, worldName, remote);
+                        return;
+                    }
                     String stamp = java.time.LocalDate.now().toString();
                     String copyName = worldName + " (conflict " + stamp + ")";
                     toastManager.showInfo("Uploading as \"" + copyName + "\"");
                     beginDeltaSync(s, copyName, null);
                 },
-                () -> confirmPopup = null,
-                "Upload as copy");
+                () -> versionPopup = null);
     }
 
     private boolean isVersionedWorld(String worldName) {
@@ -1286,6 +1296,7 @@ public class SaveManagerScreen extends Screen {
         } else if (versionPopup != null) {
             versionPopup = null;
             cloudLoading = false;
+            localLoading = false;
         } else {
             closeScreen();
         }
