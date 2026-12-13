@@ -5,6 +5,7 @@ import com.choculaterie.mixin.SelectWorldScreenAccessor;
 import com.choculaterie.network.ApiException;
 import com.choculaterie.network.NetworkManager;
 import com.choculaterie.sync.AutoSync;
+import com.choculaterie.sync.CloudPull;
 import com.choculaterie.sync.SyncState;
 import com.choculaterie.sync.WorldManifest;
 import com.choculaterie.util.AccountState;
@@ -522,6 +523,7 @@ public class SaveManagerScreen extends Screen {
                 JsonObject committed = networkManager.syncCommit(sessionId).join();
                 if (committed.has("versionId")) {
                     SyncState.recordSuccess(worldName, committed.get("versionId").getAsString());
+                    CloudPull.snapshotIfManual(worldDir, worldName);
                     SaveManagerMod.LOGGER.info("[SM] manual: COMMITTED version {} ({} file(s), pruned {})",
                             committed.get("versionId").getAsString(),
                             committed.has("fileCount") ? committed.get("fileCount").getAsInt() : -1,
@@ -1687,6 +1689,7 @@ public class SaveManagerScreen extends Screen {
                 AutoSync.discardStaging(folder);
                 SyncState.clearConflict(folder, hasCloudHead ? headVersionId : null);
             }
+            CloudPull.snapshotIfManual(targetBase, folder);
             WatchManager.updateLastKnown(folder, targetBase);
             return targetBase;
         } finally {
