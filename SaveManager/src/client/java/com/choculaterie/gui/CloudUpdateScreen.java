@@ -149,10 +149,6 @@ public class CloudUpdateScreen extends Screen {
                 return;
             }
             AccountState.update(json);
-            if (!AccountState.hasAutoSync()) {
-                Minecraft.getInstance().execute(this::play);
-                return;
-            }
             checkVersions();
         });
     }
@@ -193,7 +189,8 @@ public class CloudUpdateScreen extends Screen {
             headVersionId = head;
             total = headBytes;
             neverSyncedHere = local.headVersionId == null;
-            boolean localChanges = CloudPull.hasLocalChanges(savesDir().resolve(levelId), levelId);
+            boolean localChanges = CloudPull.changesUnknown(levelId)
+                    || CloudPull.hasLocalChanges(savesDir().resolve(levelId), levelId);
             SaveManagerMod.LOGGER.info("[SM] launch check '{}': cloud head {} differs from local {} (local changes={}, conflicted={})",
                     levelId, head, local.headVersionId, localChanges, local.conflicted);
             if (neverSyncedHere || localChanges || local.conflicted)

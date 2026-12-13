@@ -26,7 +26,7 @@ public final class CloudPull {
             return false;
         if (!WatchManager.isWatching(folder) || ConfigManager.loadApiKey() == null)
             return false;
-        return !AccountState.isKnown() || AutoSync.isEnabled();
+        return true;
     }
 
     public static void bypassOnce(String folder) {
@@ -40,6 +40,28 @@ public final class CloudPull {
         Map<String, String> stamps = entry.fileStamps;
         if (stamps == null || stamps.isEmpty())
             return false;
+        Map<String, String> now = stamps(worldDir);
+        return now == null || !now.equals(stamps);
+    }
+
+    public static boolean changesUnknown(String folder) {
+        if (AccountState.hasAutoSync())
+            return false;
+        Map<String, String> stamps = SyncState.get(folder).fileStamps;
+        return stamps == null || stamps.isEmpty();
+    }
+
+    public static void snapshotIfManual(Path worldDir, String folder) {
+        if (AccountState.hasAutoSync())
+            return;
+        Map<String, String> now = stamps(worldDir);
+        if (now == null)
+            return;
+        SyncState.get(folder).fileStamps = now;
+        SyncState.save();
+    }
+
+    private static Map<String, String> stamps(Path worldDir) {
         Map<String, String> now = new HashMap<>();
         try (Stream<Path> walk = Files.walk(worldDir)) {
             for (Path f : (Iterable<Path>) walk::iterator) {
@@ -50,8 +72,8 @@ public final class CloudPull {
                         a.size() + ":" + a.lastModifiedTime().toMillis());
             }
         } catch (IOException e) {
-            return true;
+            return null;
         }
-        return !now.equals(stamps);
+        return now;
     }
 }
