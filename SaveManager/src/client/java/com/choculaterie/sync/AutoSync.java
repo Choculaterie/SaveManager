@@ -290,14 +290,7 @@ public final class AutoSync {
         Map<String, String> seen = new HashMap<>();
         int copied = 0;
 
-        List<Path> files = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(worldDir)) {
-            walk.filter(Files::isRegularFile)
-                    .filter(p -> !WorldManifest.isIgnored(p))
-                    .forEach(files::add);
-        }
-
-        for (Path f : files) {
+        for (Path f : WorldManifest.files(worldDir)) {
             String rel = worldDir.relativize(f).toString().replace('\\', '/');
             String stamp;
             try {

@@ -1518,18 +1518,12 @@ public class SaveManagerScreen extends Screen {
             throw new java.io.IOException("Failed to create archive staging file", e);
         }
         try (var zos = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip, StandardOpenOption.WRITE))) {
-            Files.walkFileTree(worldDir, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws java.io.IOException {
-                    Path rel = worldDir.relativize(file);
-                    if ("session.lock".equalsIgnoreCase(rel.getFileName().toString()))
-                        return FileVisitResult.CONTINUE;
-                    zos.putNextEntry(new java.util.zip.ZipEntry(rel.toString().replace('\\', '/')));
-                    Files.copy(file, zos);
-                    zos.closeEntry();
-                    onBytes.accept(attrs.size());
-                    return FileVisitResult.CONTINUE;
-                }
+            WorldManifest.visitFiles(worldDir, (file, attrs) -> {
+                Path rel = worldDir.relativize(file);
+                zos.putNextEntry(new java.util.zip.ZipEntry(rel.toString().replace('\\', '/')));
+                Files.copy(file, zos);
+                zos.closeEntry();
+                onBytes.accept(attrs.size());
             });
         } catch (Exception e) {
             try {
@@ -1542,7 +1536,17 @@ public class SaveManagerScreen extends Screen {
         return zip;
     }
 
-    private static void keepDistantHorizonsData(Path oldWorld, Path newWorld) {
+    private static void keepLocalRenderData(Path oldWorld, Path newWorld) {
+        Path voxy = oldWorld.resolve(WorldManifest.VOXY_DIR);
+        Path destVoxy = newWorld.resolve(WorldManifest.VOXY_DIR);
+        if (Files.isDirectory(voxy, LinkOption.NOFOLLOW_LINKS) && Files.notExists(destVoxy)) {
+            try {
+                Files.move(voxy, destVoxy);
+            } catch (IOException e) {
+                SaveManagerMod.LOGGER.warn("[SM] download: could not keep Voxy data - {}", e.toString());
+            }
+        }
+
         List<Path> files = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(oldWorld)) {
             walk.filter(Files::isRegularFile)
@@ -1683,7 +1687,7 @@ public class SaveManagerScreen extends Screen {
                 throw swapFailed;
             }
             if (displaced != null)
-                keepDistantHorizonsData(displaced, targetBase);
+                keepLocalRenderData(displaced, targetBase);
 
             String folder = targetBase.getFileName().toString();
             boolean hasCloudHead = headVersionId != null && !headVersionId.isEmpty();
@@ -1734,16 +1738,7 @@ public class SaveManagerScreen extends Screen {
 
         static long computeDirSize(Path dir) throws Exception {
             final long[] sum = { 0L };
-            Files.walkFileTree(dir, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path f, BasicFileAttributes a) {
-                    try {
-                        sum[0] += Files.size(f);
-                    } catch (Exception ignored) {
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-            });
+            WorldManifest.visitFiles(dir, (file, attrs) -> sum[0] += attrs.size());
             return sum[0];
         }
     }
