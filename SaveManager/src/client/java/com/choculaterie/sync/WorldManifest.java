@@ -2,8 +2,10 @@ package com.choculaterie.sync;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -11,16 +13,47 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
-import java.util.stream.Stream;
 import java.util.zip.CRC32;
 
 public final class WorldManifest {
 
-    private static final List<String> IGNORED_NAMES = List.of("session.lock");
+    public static final String VOXY_DIR = "voxy";
 
-    public static boolean isIgnored(Path file) {
-        String name = file.getFileName().toString();
-        return IGNORED_NAMES.contains(name) || name.startsWith("DistantHorizons.sqlite");
+    public static boolean isIgnored(Path relative) {
+        String name = relative.getFileName().toString();
+        return "session.lock".equalsIgnoreCase(name) || name.startsWith("DistantHorizons.sqlite")
+                || (relative.getNameCount() > 1 && relative.startsWith(VOXY_DIR));
+    }
+
+    @FunctionalInterface
+    public interface FileConsumer {
+        void accept(Path file, BasicFileAttributes attrs) throws IOException;
+    }
+
+    public static void visitFiles(Path root, FileConsumer consumer) throws IOException {
+        Path voxy = root.resolve(VOXY_DIR);
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return dir.equals(voxy) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (attrs.isSymbolicLink() && Files.isRegularFile(file))
+                    attrs = Files.readAttributes(file, BasicFileAttributes.class);
+                if (attrs.isRegularFile() && !isIgnored(root.relativize(file)))
+                    consumer.accept(file, attrs);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    static List<Path> files(Path root) throws IOException {
+        List<Path> files = new ArrayList<>();
+        visitFiles(root, (file, attrs) -> files.add(file));
+        files.sort(Comparator.comparing(Path::toString));
+        return files;
     }
 
     public static final class Entry {
@@ -43,13 +76,7 @@ public final class WorldManifest {
     }
 
     public static List<Entry> build(Path worldDir, ProgressSink progress) throws IOException {
-        List<Path> files = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(worldDir)) {
-            walk.filter(Files::isRegularFile)
-                    .filter(p -> !isIgnored(p))
-                    .sorted(Comparator.comparing(Path::toString))
-                    .forEach(files::add);
-        }
+        List<Path> files = files(worldDir);
 
         long totalBytes = 0L;
         for (Path f : files) {
@@ -96,13 +123,7 @@ public final class WorldManifest {
     }
 
     public static List<Entry> buildCached(Path root, Map<String, String> cache) throws IOException {
-        List<Path> files = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(root)) {
-            walk.filter(Files::isRegularFile)
-                    .filter(p -> !isIgnored(p))
-                    .sorted(Comparator.comparing(Path::toString))
-                    .forEach(files::add);
-        }
+        List<Path> files = files(root);
 
         List<Entry> entries = new ArrayList<>(files.size());
         Map<String, String> fresh = new HashMap<>();

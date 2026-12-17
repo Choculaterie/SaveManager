@@ -5,14 +5,11 @@ import com.choculaterie.util.ConfigManager;
 import com.choculaterie.vanilib.util.WatchManager;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 
 public final class CloudPull {
 
@@ -41,7 +38,13 @@ public final class CloudPull {
         if (stamps == null || stamps.isEmpty())
             return false;
         Map<String, String> now = stamps(worldDir);
-        return now == null || !now.equals(stamps);
+        if (now == null)
+            return true;
+        if (now.equals(stamps))
+            return false;
+        Map<String, String> previous = new HashMap<>(stamps);
+        previous.keySet().removeIf(path -> path.startsWith(WorldManifest.VOXY_DIR + "/"));
+        return !now.equals(previous);
     }
 
     public static boolean changesUnknown(String folder) {
@@ -63,14 +66,10 @@ public final class CloudPull {
 
     private static Map<String, String> stamps(Path worldDir) {
         Map<String, String> now = new HashMap<>();
-        try (Stream<Path> walk = Files.walk(worldDir)) {
-            for (Path f : (Iterable<Path>) walk::iterator) {
-                if (!Files.isRegularFile(f) || WorldManifest.isIgnored(f))
-                    continue;
-                BasicFileAttributes a = Files.readAttributes(f, BasicFileAttributes.class);
-                now.put(worldDir.relativize(f).toString().replace('\\', '/'),
-                        a.size() + ":" + a.lastModifiedTime().toMillis());
-            }
+        try {
+            WorldManifest.visitFiles(worldDir, (f, a) ->
+                    now.put(worldDir.relativize(f).toString().replace('\\', '/'),
+                            a.size() + ":" + a.lastModifiedTime().toMillis()));
         } catch (IOException e) {
             return null;
         }
