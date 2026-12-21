@@ -1,6 +1,7 @@
 package com.choculaterie.sync;
 
 import com.choculaterie.SaveManagerMod;
+import com.choculaterie.mixin.HudAccessor;
 import com.choculaterie.util.ConfigManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -20,6 +21,7 @@ public final class SyncIndicator {
     private static final int PADDING_RIGHT = 5;
     private static final int PADDING_BOTTOM = 5;
     private static final int LINE_HEIGHT = 9;
+    private static final int LINE_GAP = 4;
 
     private static float indicatorValue;
     private static float lastIndicatorValue;
@@ -42,9 +44,7 @@ public final class SyncIndicator {
             if (indicatorValue <= 0.0F && lastIndicatorValue <= 0.0F)
                 return;
 
-            int alpha = Mth.floor(255.0F * Math.clamp(
-                    Mth.lerp(context.deltaTracker().getRealtimeDeltaTicks(), lastIndicatorValue, indicatorValue),
-                    0.0F, 1.0F));
+            int alpha = Mth.floor(255.0F * visibility(context.deltaTracker().getRealtimeDeltaTicks()));
             if (alpha <= 0)
                 return;
 
@@ -56,11 +56,25 @@ public final class SyncIndicator {
             int width = font.width(SYNCING_TEXT);
             int color = ARGB.color(alpha, -1);
             int x = context.guiWidth() - width - PADDING_RIGHT;
-            int y = context.guiHeight() - LINE_HEIGHT - PADDING_BOTTOM;
+            int y = context.guiHeight() - LINE_HEIGHT - PADDING_BOTTOM
+                    - Math.round(savingVisibility(mc, context.deltaTracker().getRealtimeDeltaTicks()) * (LINE_HEIGHT + LINE_GAP));
 
             context.nextStratum();
             context.textWithBackdrop(font, SYNCING_TEXT, x, y, width, color);
         });
+    }
+
+    public static float visibility(float delta) {
+        if (!ConfigManager.isSyncIndicatorEnabled())
+            return 0.0F;
+        return Math.clamp(Mth.lerp(delta, lastIndicatorValue, indicatorValue), 0.0F, 1.0F);
+    }
+
+    private static float savingVisibility(Minecraft mc, float delta) {
+        if (!mc.options.showAutosaveIndicator().get())
+            return 0.0F;
+        HudAccessor hud = (HudAccessor) mc.gui.hud;
+        return Math.clamp(Mth.lerp(delta, hud.savemanager$lastAutosave(), hud.savemanager$autosave()), 0.0F, 1.0F);
     }
 
     private static void tick() {

@@ -10,7 +10,8 @@
     "EntryListWidgetAccessor",
     "MinecraftServerMixin",
     "WorldOpenFlowsMixin",
-    "CreateWorldScreenMixin"
+    "CreateWorldScreenMixin",
+    "HudAccessor"
   ],
   "client": [],
   "injectors": {
