@@ -66,14 +66,17 @@ public class VersionPickerPopup<T> implements Renderable {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         UIDraw.overlay(context);
         UIDraw.modalFrame(context, x, y, POPUP_WIDTH, popupHeight);
         UIDraw.modalTitle(context, title, x, y + UITheme.Dimensions.PADDING, POPUP_WIDTH);
 
         for (CustomButton b : buttons)
-            b.extractRenderState(context, mouseX, mouseY, delta);
-        cancelButton.extractRenderState(context, mouseX, mouseY, delta);
+            b.extractRenderState(context);
+        cancelButton.extractRenderState(context);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

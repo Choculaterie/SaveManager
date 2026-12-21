@@ -10,6 +10,5 @@ public class SaveManagerMod implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("Initializing Save Manager Mod");
-        // Your initialization code will go here
     }
 }

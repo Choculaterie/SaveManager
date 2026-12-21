@@ -389,16 +389,22 @@ public class CloudUpdateScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         if (ConfigManager.isSolidBackground())
             context.fill(0, 0, this.width, this.height, UITheme.Colors.BACKGROUND);
         else
-            super.extractBackground(context, mouseX, mouseY, delta);
+            super.extractBackground(context);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         int cx = this.width / 2;
         int maxW = Math.max(120, Math.min(320, this.width - UITheme.Dimensions.PADDING * 4));
         int y = this.height / 2 - 34;
@@ -441,7 +447,7 @@ public class CloudUpdateScreen extends Screen {
             UIDraw.centeredText(context, Component.literal(size), cx, y + BAR_H + 5, UITheme.Colors.TEXT_MUTED);
         } else if (stage == Stage.CHECKING || stage == Stage.WAITING || stage == Stage.INSTALLING) {
             spinner.setPosition(cx - spinner.getWidth() / 2, y);
-            spinner.extractRenderState(context, mouseX, mouseY, delta);
+            spinner.extractRenderState(context);
         }
     }
 

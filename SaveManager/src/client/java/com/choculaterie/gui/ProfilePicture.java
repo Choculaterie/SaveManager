@@ -2,7 +2,7 @@ package com.choculaterie.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.choculaterie.vanilib.util.ImageTextures;
 import net.minecraft.resources.Identifier;
 
 import javax.imageio.ImageIO;
@@ -52,12 +52,9 @@ public final class ProfilePicture {
                 try {
                     NativeImage image = NativeImage.read(png);
                     String name = "pfp_" + UUID.randomUUID().toString().replace("-", "");
-                    DynamicTexture dynamic = new DynamicTexture(() -> "savemanager:" + name, image);
-                    Identifier id = Identifier.parse("savemanager:" + name);
-                    client.getTextureManager().register(id, dynamic);
-                    dynamic.upload();
+                    Identifier id = ImageTextures.register(Identifier.parse("savemanager:" + name), image);
                     Identifier previous = TEXTURES.put(key, id);
-                    if (previous != null) client.getTextureManager().release(previous);
+                    ImageTextures.release(previous);
                 } catch (Exception e) {
                     FAILED.add(url);
                 } finally {

@@ -266,8 +266,6 @@ public class SaveManagerScreen extends Screen {
         return parent;
     }
 
-    // ── Data fetching ──
-
     private void fetchLocalSaves() {
         localLoading = true;
         CompletableFuture.runAsync(() -> {
@@ -375,8 +373,6 @@ public class SaveManagerScreen extends Screen {
             runOnClient(() -> quotaLoading = false);
         });
     }
-
-    // ── Actions ──
 
     private void onUpload() {
         if (localSelectedIndex < 0 || localSelectedIndex >= localSaves.size())
@@ -962,22 +958,24 @@ public class SaveManagerScreen extends Screen {
         }
     }
 
-    // ── Rendering ──
-
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         if (ConfigManager.isSolidBackground()) {
             context.fill(0, 0, this.width, this.height, UITheme.Colors.BACKGROUND);
         } else {
-            super.extractBackground(context, mouseX, mouseY, delta);
+            super.extractBackground(context);
         }
     }
 
     @Override
-    public void extractRenderState(@org.checkerframework.checker.nullness.qual.NonNull GuiGraphicsExtractor ctx,
-            int mouseX,
-            int mouseY, float delta) {
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
+    public void extractRenderState(@org.checkerframework.checker.nullness.qual.NonNull GuiGraphicsExtractor ctx) {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+        float delta = ctx.partialTicks();
+        super.extractRenderState(ctx);
         updateButtonStates();
         boolean deleteDown = InputConstants.isKeyDown(InputConstants.KEY_DELETE);
         if (deleteDown && !wasDeleteDown && confirmPopup == null && versionPopup == null
@@ -990,7 +988,7 @@ public class SaveManagerScreen extends Screen {
 
         if (quotaLoading) {
             quotaSpinner.setPosition(cx - quotaSpinner.getWidth() / 2, titleY + 12);
-            quotaSpinner.extractRenderState(ctx, mouseX, mouseY, delta);
+            quotaSpinner.extractRenderState(ctx);
         } else {
             UIDraw.centeredText(ctx, java.util.Objects.requireNonNull(computeQuotaLine()), cx, titleY + 14,
                     UITheme.Colors.TEXT_MUTED);
@@ -1007,18 +1005,17 @@ public class SaveManagerScreen extends Screen {
                     List.of(Component.literal(starTooltipText)), mouseX, mouseY);
         }
 
-        // Re-render action buttons on top of panels so they're always clickable
-        uploadBtn.extractRenderState(ctx, mouseX, mouseY, delta);
-        downloadBtn.extractRenderState(ctx, mouseX, mouseY, delta);
-        deleteBtn.extractRenderState(ctx, mouseX, mouseY, delta);
+        uploadBtn.extractRenderState(ctx);
+        downloadBtn.extractRenderState(ctx);
+        deleteBtn.extractRenderState(ctx);
         if (settingsBtn != null && com.choculaterie.util.UpdateChecker.available() != null)
             drawUpdateDot(ctx, settingsBtn.getX() + settingsBtn.getWidth() - 4, settingsBtn.getY() - 2);
 
         toastManager.render(ctx, delta, mouseX, mouseY);
         if (versionPopup != null)
-            versionPopup.extractRenderState(ctx, mouseX, mouseY, delta);
+            versionPopup.extractRenderState(ctx);
         if (confirmPopup != null)
-            confirmPopup.extractRenderState(ctx, mouseX, mouseY, delta);
+            confirmPopup.extractRenderState(ctx);
     }
 
     private void renderSavePanel(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta, boolean isLocal) {
@@ -1052,7 +1049,7 @@ public class SaveManagerScreen extends Screen {
         if (loading && saves.isEmpty()) {
             LoadingSpinner spinner = isLocal ? localSpinner : cloudSpinner;
             spinner.setPosition(panelX + (panelW - spinner.getWidth()) / 2, listY + (listH - spinner.getHeight()) / 2);
-            spinner.extractRenderState(ctx, mouseX, mouseY, delta);
+            spinner.extractRenderState(ctx);
         }
         boolean pointerInList = !blockHover && mouseX >= panelX && mouseX < panelX + panelW
                 && mouseY >= listY && mouseY < listY + listH;
@@ -1202,8 +1199,6 @@ public class SaveManagerScreen extends Screen {
             refreshBtn.active = !localLoading && !cloudLoading;
     }
 
-    // ── Input handling ──
-
     @Override
     public boolean mouseClicked(
             net.minecraft.client.input.@org.checkerframework.checker.nullness.qual.NonNull MouseButtonEvent click,
@@ -1301,8 +1296,6 @@ public class SaveManagerScreen extends Screen {
             closeScreen();
         }
     }
-
-    // ── Navigation & utilities ──
 
     private void closeScreen() {
         closed = true;
@@ -1421,8 +1414,6 @@ public class SaveManagerScreen extends Screen {
         }
         return 5L * 1024L * 1024L * 1024L;
     }
-
-    // ── File I/O helpers ──
 
     private static Path locateWorldRoot(Path extracted) throws IOException {
         if (Files.isRegularFile(extracted.resolve("level.dat")))
@@ -1588,8 +1579,6 @@ public class SaveManagerScreen extends Screen {
         });
     }
 
-    // ── JSON helpers ──
-
     private static JsonArray findArray(JsonObject obj, String... names) {
         for (String n : names) {
             if (!obj.has(n))
@@ -1622,8 +1611,6 @@ public class SaveManagerScreen extends Screen {
         }
         return 0L;
     }
-
-    // ── Data classes ──
 
     static Path installWorldZip(Path zipPath, Path savesDir, String baseName, String headVersionId,
             Runnable abortCheck) throws Exception {

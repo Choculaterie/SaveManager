@@ -15,11 +15,14 @@ public class CloudButton extends CustomButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         boolean uploading = SaveManagerScreen.isUploading();
         boolean downloading = SaveManagerScreen.isDownloading();
         setIcon(uploading ? UIIcon.UPLOAD : downloading ? UIIcon.DOWNLOAD : UIIcon.CLOUD);
-        super.extractContents(context, mouseX, mouseY, delta);
+        super.extractContents(context);
 
         if (uploading || downloading) {
             double frac = SaveManagerScreen.transferProgress();

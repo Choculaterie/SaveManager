@@ -142,7 +142,7 @@ public class AccountLinkingScreen extends Screen {
         copyUrlBtn = new CustomButton(cx - btnW / 2, linkRowY, btnW, rowH,
                 Component.literal("Copy URL"), b -> copyAuthUrl());
         copyUrlBtn.setIcon(UIIcon.CLIPBOARD);
-        copyUrlBtn.visible = false;
+        copyUrlBtn.setVisible(false);
         addRenderableWidget(copyUrlBtn);
 
         int applyW = 58;
@@ -152,13 +152,13 @@ public class AccountLinkingScreen extends Screen {
         manualKeyField.setPlaceholder(Component.literal("Paste save key here..."));
         manualKeyField.setMaxLength(128);
         manualKeyField.setOnEnterPressed(this::applyManualKey);
-        manualKeyField.visible = false;
+        manualKeyField.setVisible(false);
         addRenderableWidget(manualKeyField);
 
         applyKeyBtn = new CustomButton(fieldX + fieldW + gap, linkRowY + 28, applyW, rowH,
                 Component.literal("Apply"), b -> applyManualKey());
         applyKeyBtn.setIcon(UIIcon.CHECK).setStyle(ButtonStyle.PRIMARY);
-        applyKeyBtn.visible = false;
+        applyKeyBtn.setVisible(false);
         addRenderableWidget(applyKeyBtn);
 
         prefTotal = prefCount;
@@ -169,19 +169,19 @@ public class AccountLinkingScreen extends Screen {
         indicatorBtn = new CustomButton(prefX(cx, prefW, gap, Math.max(0, indicatorSlot)),
                 prefY(rowH, gap, Math.max(0, indicatorSlot)), prefW, rowH,
                 Component.literal(indicatorLabel()), b -> toggleSyncIndicator());
-        indicatorBtn.visible = hasKey && showSyncPref;
+        indicatorBtn.setVisible(hasKey && showSyncPref);
         addRenderableWidget(indicatorBtn);
 
         backgroundBtn = new CustomButton(prefX(cx, prefW, gap, backgroundSlot),
                 prefY(rowH, gap, backgroundSlot), prefW, rowH,
                 Component.literal(backgroundLabel()), b -> toggleBackground());
-        backgroundBtn.visible = hasKey;
+        backgroundBtn.setVisible(hasKey);
         addRenderableWidget(backgroundBtn);
 
         updatesBtn = new CustomButton(prefX(cx, prefW, gap, updatesSlot),
                 prefY(rowH, gap, updatesSlot), prefW, rowH,
                 Component.literal(updatesLabel()), b -> toggleUpdateAlerts());
-        updatesBtn.visible = hasKey;
+        updatesBtn.setVisible(hasKey);
         addRenderableWidget(updatesBtn);
 
         if (hasKey) {
@@ -297,7 +297,7 @@ public class AccountLinkingScreen extends Screen {
         } else if (!AccountState.isKnown() || ProfilePicture.isLoading(AccountState.profilePictureUrl())) {
             context.fill(x, y, x + avatarSize, y + avatarSize, UITheme.Colors.SURFACE);
             avatarSpinner.setPosition(x + avatarSize / 2 - avatarSpinner.getWidth() / 2, y + avatarSize / 2 - avatarSpinner.getHeight() / 2);
-            avatarSpinner.extractRenderState(context, mouseX, mouseY, 0);
+            avatarSpinner.extractRenderState(context);
         } else {
             context.fill(x, y, x + avatarSize, y + avatarSize, UITheme.Colors.SURFACE);
             String initial = who.isBlank() ? "?" : who.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
@@ -453,13 +453,13 @@ public class AccountLinkingScreen extends Screen {
                 runOnClient(() -> {
                     pendingAuthUrl = authUrl;
                     if (linkBtn != null)
-                        linkBtn.visible = false;
+                        linkBtn.setVisible(false);
                     if (copyUrlBtn != null)
-                        copyUrlBtn.visible = true;
+                        copyUrlBtn.setVisible(true);
                     if (manualKeyField != null)
-                        manualKeyField.visible = true;
+                        manualKeyField.setVisible(true);
                     if (applyKeyBtn != null)
-                        applyKeyBtn.visible = true;
+                        applyKeyBtn.setVisible(true);
                     linkingStatus = "Waiting for approval...";
                     try {
                         com.mojang.blaze3d.Blaze3D.openUri(new java.net.URI(authUrl));
@@ -641,17 +641,27 @@ public class AccountLinkingScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         if (ConfigManager.isSolidBackground()) {
             context.fill(0, 0, this.width, this.height, UITheme.Colors.BACKGROUND);
         } else {
-            super.extractBackground(context, mouseX, mouseY, delta);
+            super.extractBackground(context);
         }
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, confirmPopup != null ? -1 : mouseX, confirmPopup != null ? -1 : mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        if (confirmPopup != null) {
+            context.extractWithoutMouse(() -> super.extractRenderState(context));
+        } else {
+            super.extractRenderState(context);
+        }
         int cx = this.width / 2;
 
         int titleY = UIDraw.flatContentY(UITheme.Dimensions.PADDING_SMALL + 1, UITheme.Dimensions.BUTTON_HEIGHT);
@@ -733,7 +743,7 @@ public class AccountLinkingScreen extends Screen {
         }
 
         if (confirmPopup != null)
-            confirmPopup.extractRenderState(context, mouseX, mouseY, delta);
+            confirmPopup.extractRenderState(context);
         toastManager.render(context, delta, mouseX, mouseY);
     }
 
@@ -780,9 +790,9 @@ public class AccountLinkingScreen extends Screen {
 
     private void resetFlowUI() {
         pendingAuthUrl = null;
-        if (linkBtn != null) linkBtn.visible = true;
-        if (copyUrlBtn != null) copyUrlBtn.visible = false;
-        if (manualKeyField != null) manualKeyField.visible = false;
-        if (applyKeyBtn != null) applyKeyBtn.visible = false;
+        if (linkBtn != null) linkBtn.setVisible(true);
+        if (copyUrlBtn != null) copyUrlBtn.setVisible(false);
+        if (manualKeyField != null) manualKeyField.setVisible(false);
+        if (applyKeyBtn != null) applyKeyBtn.setVisible(false);
     }
 }

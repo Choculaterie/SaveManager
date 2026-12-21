@@ -47,7 +47,9 @@ public class SaveManagerClient implements ClientModInitializer {
             if (!(screen instanceof SelectWorldScreen))
                 return;
 
-            ScreenEvents.afterExtract(screen).register((s, context, mouseX, mouseY, delta) -> {
+            ScreenEvents.afterExtract(screen).register((s, context) -> {
+                int mouseX = context.mouseX();
+                int mouseY = context.mouseY();
                 WorldSelectionList levelList = ((SelectWorldScreenAccessor) s).getLevelList();
                 if (levelList == null)
                     return;
