@@ -11,6 +11,7 @@ base {
 }
 
 repositories {
+	maven { url = "https://maven.terraformersmc.com/releases/" }
     maven { url "https://maven.fabricmc.net/" }
 	mavenCentral()
 	maven { url 'https://repo.spongepowered.org/maven' }
@@ -35,6 +36,7 @@ dependencies {
 	compileOnly "org.checkerframework:checker-qual:3.43.0"
 
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	compileOnly "com.terraformersmc:modmenu:22.0.0-rc.3"
 
 	implementation "com.choculaterie:vanilib:${project.vanilib_version}"
 }

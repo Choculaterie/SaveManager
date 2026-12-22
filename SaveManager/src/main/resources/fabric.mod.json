@@ -8,15 +8,18 @@
     "Choculat"
   ],
   "contributors": [
-      "soller"
+    "soller"
   ],
   "contact": {
-    "sources": "https://github.com/Choculaterie/SaveManager"
+    "homepage": "https://choculaterie.com/mods/Cloud%20Save%20Manager",
+    "sources": "https://github.com/Choculaterie/SaveManager",
+    "issues": "https://github.com/Choculaterie/SaveManager/issues"
   },
   "license": "AGPL-3.0-only",
   "icon": "assets/save-manager/icon.png",
   "environment": "client",
   "entrypoints": {
+    "modmenu": ["com.choculaterie.savemanager.ModMenuEntry"],
     "main": [
       "com.choculaterie.SaveManagerMod"
     ],
